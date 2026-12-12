@@ -51,6 +51,8 @@ dependencies:
   firebase_messaging: ^17.1.0
   flutter_localizations:
     sdk: flutter
+  drift: ^2.36.0
+  sqlite3: ^3.9.3
 
 dev_dependencies:
   flutter_test:
@@ -63,6 +65,17 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
   mocktail: ^1.0.5
+  drift_dev: ^2.36.0
+  build_runner: ^2.17.1
+
+# Banco local criptografado: package:sqlite3 3.x traz o SQLCipher pelo build hook
+# (sqlcipher_flutter_libs esta obsoleto e nao faz mais nada). Sem esta opcao o
+# app usaria SQLite comum e a chave seria ignorada; o codigo de abertura
+# (lib/data/cache/app_database.dart) recusa abrir sem SQLCipher.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlcipher
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
