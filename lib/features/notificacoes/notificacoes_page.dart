@@ -23,8 +23,23 @@ void _avisar(ScaffoldMessengerState messenger, Object erro) {
 
 /// Notificações do aluno. Tela cheia, FORA da casca das abas: tem o próprio
 /// `Scaffold` e `AppBar`, com botão de voltar.
-class NotificacoesPage extends ConsumerWidget {
+class NotificacoesPage extends ConsumerStatefulWidget {
   const NotificacoesPage({super.key});
+
+  @override
+  ConsumerState<NotificacoesPage> createState() => _NotificacoesPageState();
+}
+
+class _NotificacoesPageState extends ConsumerState<NotificacoesPage> {
+  @override
+  void initState() {
+    super.initState();
+    // O selo da casca nunca fica num número que esta tela já mudou: ao abrir,
+    // refaz a contagem (o número anterior fica até o novo chegar).
+    Future.microtask(() {
+      if (mounted) ref.invalidate(notificacoesNaoLidasProvider);
+    });
+  }
 
   /// Volta para a tela anterior; sem pilha (link direto, toque no push) vai
   /// ao boletim.
@@ -37,13 +52,13 @@ class NotificacoesPage extends ConsumerWidget {
     }
   }
 
-  void _recarregar(WidgetRef ref) {
+  void _recarregar() {
     ref.invalidate(notificacoesProvider);
     ref.invalidate(notificacoesNaoLidasProvider);
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final valor = ref.watch(notificacoesProvider);
     return Scaffold(
       appBar: AppBar(
@@ -54,15 +69,11 @@ class NotificacoesPage extends ConsumerWidget {
           onPressed: () => _voltar(context),
         ),
       ),
-      body: _corpo(context, ref, valor),
+      body: _corpo(context, valor),
     );
   }
 
-  Widget _corpo(
-    BuildContext context,
-    WidgetRef ref,
-    AsyncValue<NotificacoesEstado> valor,
-  ) {
+  Widget _corpo(BuildContext context, AsyncValue<NotificacoesEstado> valor) {
     if (valor.isLoading) {
       // Atualizar (puxar, tentar de novo) mantém a lista na tela; a primeira
       // carga e a troca de sessão mostram o carregando, para nunca exibir a
@@ -71,7 +82,7 @@ class NotificacoesPage extends ConsumerWidget {
     } else if (valor.hasError) {
       return ErrorView(
         comoAppException(valor.error!),
-        aoTentarDeNovo: () => _recarregar(ref),
+        aoTentarDeNovo: () => _recarregar(),
       );
     }
     final estado = valor.value;
@@ -79,7 +90,7 @@ class NotificacoesPage extends ConsumerWidget {
     return _Conteudo(
       estado: estado,
       aoAtualizar: () async {
-        _recarregar(ref);
+        _recarregar();
         try {
           await ref.read(notificacoesProvider.future);
         } on Object {
@@ -90,11 +101,20 @@ class NotificacoesPage extends ConsumerWidget {
   }
 }
 
-class _Conteudo extends ConsumerWidget {
+class _Conteudo extends ConsumerStatefulWidget {
   const _Conteudo({required this.estado, required this.aoAtualizar});
 
   final NotificacoesEstado estado;
   final Future<void> Function() aoAtualizar;
+
+  @override
+  ConsumerState<_Conteudo> createState() => _ConteudoState();
+}
+
+class _ConteudoState extends ConsumerState<_Conteudo> {
+  /// Há uma navegação a partir de um toque ainda aberta: toques seguintes
+  /// são ignorados (senão empilhariam a mesma tela duas vezes).
+  bool _navegando = false;
 
   Future<void> _marcarTodas(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -119,6 +139,7 @@ class _Conteudo extends ConsumerWidget {
     WidgetRef ref,
     Notificacao n,
   ) async {
+    if (_navegando) return;
     final messenger = ScaffoldMessenger.of(context);
     final router = GoRouter.of(context);
     final destino = destinoDaNotificacao(n);
@@ -129,9 +150,11 @@ class _Conteudo extends ConsumerWidget {
         : ref.read(notificacoesProvider.notifier).marcarLida(n.id);
     if (destino == rotaDestinoBoletim) {
       // O boletim é uma aba: vai até ela em vez de empilhar a casca de novo.
+      _navegando = true;
       router.go(destino!);
     } else if (destino != null) {
-      router.push(destino);
+      _navegando = true;
+      router.push<Object?>(destino).whenComplete(() => _navegando = false);
     }
     try {
       await marcando;
@@ -141,7 +164,8 @@ class _Conteudo extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final estado = widget.estado;
     final itens = estado.itens;
     final lista = itens.isEmpty
         ? ListView(
@@ -199,7 +223,7 @@ class _Conteudo extends ConsumerWidget {
             ),
           ),
         Expanded(
-          child: RefreshIndicator(onRefresh: aoAtualizar, child: lista),
+          child: RefreshIndicator(onRefresh: widget.aoAtualizar, child: lista),
         ),
       ],
     );

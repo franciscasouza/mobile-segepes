@@ -23,6 +23,18 @@ void main() {
       );
     });
 
+    test('solicitação com id nulo, zero ou negativo não tem destino', () {
+      for (final id in [null, 0, -1]) {
+        expect(
+          destinoDaNotificacao(
+            notif(1, entidadeId: id, entidadeTipo: 'SolicitacaoAluno'),
+          ),
+          isNull,
+          reason: '$id',
+        );
+      }
+    });
+
     test('avaliação vai ao boletim (com ou sem id)', () {
       expect(
         destinoDaNotificacao(

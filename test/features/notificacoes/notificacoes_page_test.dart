@@ -647,6 +647,157 @@ void main() {
     });
   });
 
+  group('sair da tela durante a marcação', () {
+    testWidgets('avaliação (go ao boletim): o selo é atualizado quando o POST '
+        'termina, mesmo sem a tela', (tester) async {
+      var naoLidas = 1;
+      final espera = Completer<void>();
+      final repo = FakeNotificacoesRepository()
+        ..aoContar = (() async => naoLidas)
+        ..aoListar = ((_) async =>
+            pagina([notif(9, entidadeId: 5, entidadeTipo: 'Avaliacao')]))
+        ..aoMarcarLida = ((_) async {
+          await espera.future;
+          naoLidas = 0;
+        });
+      final app = await abrirNotificacoes(
+        tester,
+        repo,
+        inicial: '/aluno/boletim',
+      );
+      expect(find.text('1'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Notificações'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Titulo 9'));
+      await tester.pumpAndSettle();
+      // A tela já saiu (go ao boletim) e o POST ainda não voltou.
+      expect(rotaDoTopo(app.router), '/aluno/boletim');
+      expect(find.text('Titulo 9'), findsNothing);
+
+      espera.complete();
+      await tester.pumpAndSettle();
+
+      expect(repo.marcadasLidas, [9]);
+      expect(find.text('1'), findsNothing);
+      expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isFalse);
+    });
+
+    testWidgets('naoEncontrado ignorado também atualiza o selo sem a tela', (
+      tester,
+    ) async {
+      var naoLidas = 1;
+      final espera = Completer<void>();
+      final repo = FakeNotificacoesRepository()
+        ..aoContar = (() async => naoLidas)
+        ..aoListar = ((_) async => pagina([notif(9)]))
+        ..aoMarcarLida = ((_) async {
+          await espera.future;
+          naoLidas = 0;
+          throw erroApp(AppErrorCode.naoEncontrado);
+        });
+      await abrirNotificacoes(tester, repo, inicial: '/aluno/boletim');
+
+      await tester.tap(find.byTooltip('Notificações'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Titulo 9'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Voltar'));
+      await tester.pumpAndSettle();
+
+      espera.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('1'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('sair durante "Marcar todas" atualiza o selo ao terminar', (
+      tester,
+    ) async {
+      var naoLidas = 2;
+      final espera = Completer<void>();
+      final repo = FakeNotificacoesRepository()
+        ..aoContar = (() async => naoLidas)
+        ..aoListar = ((_) async => pagina([notif(2), notif(1)]))
+        ..aoMarcarTodas = (() async {
+          await espera.future;
+          naoLidas = 0;
+        });
+      await abrirNotificacoes(tester, repo, inicial: '/aluno/boletim');
+      expect(find.text('2'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Notificações'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_marcarTodas));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Voltar'));
+      await tester.pumpAndSettle();
+
+      espera.complete();
+      await tester.pumpAndSettle();
+
+      expect(repo.marcarTodasChamadas, 1);
+      expect(find.text('2'), findsNothing);
+      expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isFalse);
+    });
+
+    testWidgets('a troca de identidade durante a marcação não aplica a lista '
+        'antiga ao usuário novo', (tester) async {
+      final espera = Completer<void>();
+      var usuario = 'A';
+      final repo = FakeNotificacoesRepository()
+        ..aoListar = ((_) async => usuario == 'A'
+            ? pagina([notif(2, titulo: 'Titulo A')])
+            : pagina([notif(9, titulo: 'Titulo B')]))
+        ..aoMarcarTodas = (() => espera.future);
+      final app = await abrirNotificacoes(tester, repo);
+
+      await tester.tap(find.text(_marcarTodas));
+      await tester.pump();
+      usuario = 'B';
+      app.auth.definir(
+        Autenticado(sessaoDeTeste(outros: const [])).copyOutroContexto(),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Titulo B'), findsOneWidget);
+
+      espera.complete();
+      await tester.pumpAndSettle();
+
+      // A lista do usuário B continua com a marca de não lida.
+      expect(find.text('Titulo B'), findsOneWidget);
+      expect(_naoLida(9), findsOneWidget);
+    });
+  });
+
+  group('toque duplo com destino', () {
+    testWidgets('empilha uma só tela e marca uma só vez', (tester) async {
+      final repo = FakeNotificacoesRepository()
+        ..aoListar = ((_) async => pagina([
+          notif(9, entidadeId: 77, entidadeTipo: 'SolicitacaoAluno'),
+        ]));
+      final app = await abrirNotificacoes(tester, repo);
+
+      // Dois toques no mesmo quadro (sem renderizar entre eles).
+      await tester.tap(find.text('Titulo 9'));
+      await tester.tap(find.text('Titulo 9'));
+      await tester.pumpAndSettle();
+
+      expect(repo.marcadasLidas, [9]);
+      expect(find.text('detalhe da solicitacao 77'), findsOneWidget);
+      app.router.pop();
+      await tester.pumpAndSettle();
+      // Só havia uma tela empilhada: voltou direto às notificações.
+      expect(rotaDoTopo(app.router), '/notificacoes');
+      expect(find.text('detalhe da solicitacao 77'), findsNothing);
+
+      // Depois de voltar, tocar de novo navega (a guarda foi liberada).
+      await tester.tap(find.text('Titulo 9'));
+      await tester.pumpAndSettle();
+      expect(rotaDoTopo(app.router), '/aluno/solicitacoes/77');
+    });
+  });
+
   group('navegação', () {
     testWidgets('voltar da barra retorna à casca', (tester) async {
       final repo = FakeNotificacoesRepository();

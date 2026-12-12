@@ -16,13 +16,13 @@ const rotaDestinoBoletim = '/aluno/boletim';
 /// Para onde a notificação leva quando é tocada, ou `null` quando só deve ser
 /// marcada como lida.
 ///
-/// - `SolicitacaoAluno` com id: detalhe da solicitação;
+/// - `SolicitacaoAluno` com id válido (> 0): detalhe da solicitação;
 /// - `Avaliacao`: boletim;
 /// - qualquer outra coisa (ou solicitação sem id): sem destino.
 String? destinoDaNotificacao(Notificacao n) {
   final id = n.entidadeRelacionadaId;
   return switch (n.entidadeRelacionadaTipo) {
-    'SolicitacaoAluno' when id != null => rotaDaSolicitacao(id),
+    'SolicitacaoAluno' when id != null && id > 0 => rotaDaSolicitacao(id),
     'Avaliacao' => rotaDestinoBoletim,
     _ => null,
   };
@@ -184,19 +184,35 @@ class NotificacoesNotifier extends AsyncNotifier<NotificacoesEstado> {
     final item = atual.itens.where((n) => n.id == id).firstOrNull;
     if (item == null || item.lida || !_marcando.add(id)) return;
     final geracao = _geracao;
-    _marcarLocal(id, lida: true);
+    final identidade = ref.read(identidadeSessaoProvider);
+    // A tela pode sair antes do servidor responder (tocar numa avaliação leva
+    // ao boletim na hora): o notifier fica vivo até a contagem ser refeita.
+    final vivo = ref.keepAlive();
     try {
-      await ref.read(notificacoesRepositoryProvider).marcarLida(id);
-    } on Object catch (e) {
-      final erro = comoAppException(e);
-      if (erro.code != AppErrorCode.naoEncontrado) {
-        if (_vale(geracao)) _marcarLocal(id, lida: false);
-        throw erro;
+      _marcarLocal(id, lida: true);
+      try {
+        await ref.read(notificacoesRepositoryProvider).marcarLida(id);
+      } on Object catch (e) {
+        final erro = comoAppException(e);
+        if (erro.code != AppErrorCode.naoEncontrado) {
+          if (_vale(geracao)) _marcarLocal(id, lida: false);
+          throw erro;
+        }
+      } finally {
+        _marcando.remove(id);
       }
+      _refazerContagem(identidade);
     } finally {
-      _marcando.remove(id);
+      vivo.close();
     }
-    if (ref.mounted) ref.invalidate(notificacoesNaoLidasProvider);
+  }
+
+  /// Invalida a contagem do selo, a menos que a sessão tenha mudado no meio
+  /// da operação (a resposta é de outra identidade).
+  void _refazerContagem(String identidade) {
+    if (ref.mounted && ref.read(identidadeSessaoProvider) == identidade) {
+      ref.invalidate(notificacoesNaoLidasProvider);
+    }
   }
 
   /// Marca todas como lidas no servidor e, só depois do sucesso, na lista.
@@ -204,32 +220,39 @@ class NotificacoesNotifier extends AsyncNotifier<NotificacoesEstado> {
     final atual = _atual;
     if (atual == null || atual.marcandoTodas) return;
     final geracao = _geracao;
-    state = AsyncData(atual.copiar(marcandoTodas: true));
+    final identidade = ref.read(identidadeSessaoProvider);
+    final vivo = ref.keepAlive();
     try {
-      await ref.read(notificacoesRepositoryProvider).marcarTodasLidas();
-    } on Object catch (e) {
-      if (_vale(geracao)) {
-        final agora = _atual;
-        if (agora != null) {
-          state = AsyncData(agora.copiar(marcandoTodas: false));
+      state = AsyncData(atual.copiar(marcandoTodas: true));
+      try {
+        await ref.read(notificacoesRepositoryProvider).marcarTodasLidas();
+      } on Object catch (e) {
+        if (_vale(geracao)) {
+          final agora = _atual;
+          if (agora != null) {
+            state = AsyncData(agora.copiar(marcandoTodas: false));
+          }
         }
+        throw comoAppException(e);
       }
-      throw comoAppException(e);
+      if (!ref.mounted) return;
+      _refazerContagem(identidade);
+      final agora = _atual;
+      if (geracao != _geracao || agora == null) {
+        // A lista foi refeita no meio: o que ela tem pode ser anterior à
+        // ação (ou ser de outra sessão). Não aplica a marca local.
+        ref.invalidateSelf();
+        return;
+      }
+      state = AsyncData(
+        agora.copiar(
+          itens: [for (final n in agora.itens) _comLida(n, true)],
+          marcandoTodas: false,
+        ),
+      );
+    } finally {
+      vivo.close();
     }
-    if (!ref.mounted) return;
-    ref.invalidate(notificacoesNaoLidasProvider);
-    final agora = _atual;
-    if (geracao != _geracao || agora == null) {
-      // A lista foi refeita no meio: o que ela tem pode ser anterior à ação.
-      ref.invalidateSelf();
-      return;
-    }
-    state = AsyncData(
-      agora.copiar(
-        itens: [for (final n in agora.itens) _comLida(n, true)],
-        marcandoTodas: false,
-      ),
-    );
   }
 }
 
