@@ -227,6 +227,35 @@ void main() {
       expect(repo.mensagensEnviadas, hasLength(1));
     });
 
+    testWidgets('solicitação encerrada no meio: a caixa some, a mensagem do '
+        'servidor continua visível', (tester) async {
+      var encerrada = false;
+      final repo = FakeAlunoRepository();
+      repo.aoBuscarSolicitacao = (_) async => detalhe(
+        encerrada
+            ? {'podeEnviarMensagem': false, 'status': 'Cancelada'}
+            : {'podeEnviarMensagem': true},
+      );
+      repo.aoEnviarMensagem = (_, _) async {
+        encerrada = true;
+        throw erroApp(
+          AppErrorCode.requisicaoInvalida,
+          'A solicitação está encerrada.',
+        );
+      };
+      await abrirSolicitacoes(tester, repo, inicial: _rota);
+
+      await tester.enterText(_campoMensagem, 'Meu texto');
+      await tester.ensureVisible(_enviarMensagem);
+      await tester.tap(_enviarMensagem);
+      await tester.pumpAndSettle();
+
+      expect(repo.detalheChamadas, [9001, 9001]);
+      expect(_campoMensagem, findsNothing);
+      expect(find.text('Cancelada'), findsOneWidget);
+      expect(find.text('A solicitação está encerrada.'), findsOneWidget);
+    });
+
     testWidgets('sessão inválida: sem mensagem e sem repetir', (tester) async {
       final repo = _com(detalhe())
         ..aoEnviarMensagem = (_, _) async =>

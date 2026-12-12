@@ -84,7 +84,12 @@ class _DetalheCorpoState extends ConsumerState<_DetalheCorpo> {
   bool _cancelando = false;
   bool _baixando = false;
 
+  /// Erro de validação do campo (vazio/longo): vive no próprio campo.
   String? _erroMensagem;
+
+  /// Recusa do servidor ao enviar: aviso FORA da caixa, que sobrevive ao
+  /// recarregamento (a caixa some se a solicitação foi encerrada no meio).
+  String? _avisoEnvio;
   String? _erroCancelar;
   String? _erroDownload;
 
@@ -125,6 +130,7 @@ class _DetalheCorpoState extends ConsumerState<_DetalheCorpo> {
     setState(() {
       _enviando = true;
       _erroMensagem = null;
+      _avisoEnvio = null;
     });
     final repo = ref.read(alunoRepositoryProvider);
     final container = ref.container;
@@ -136,7 +142,7 @@ class _DetalheCorpoState extends ConsumerState<_DetalheCorpo> {
       final e = comoAppException(erro);
       setState(() {
         _enviando = false;
-        _erroMensagem = e.erroSilencioso ? null : mensagemDeErro(e);
+        _avisoEnvio = e.erroSilencioso ? null : mensagemDeErro(e);
       });
       // Solicitação encerrada no meio: o detalhe muda, recarrega.
       if (e.code == AppErrorCode.requisicaoInvalida) {
@@ -266,6 +272,16 @@ class _DetalheCorpoState extends ConsumerState<_DetalheCorpo> {
           const SizedBox(height: 8),
           Text('Mensagens', style: tema.textTheme.titleMedium),
           const SizedBox(height: 8),
+          if (_avisoEnvio != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                _avisoEnvio!,
+                style: tema.textTheme.bodyMedium?.copyWith(
+                  color: tema.colorScheme.error,
+                ),
+              ),
+            ),
           if (d.mensagens.isEmpty)
             const Text('Nenhuma mensagem.')
           else

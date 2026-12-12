@@ -4,7 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:segepes_app/core/errors/app_exception.dart';
+import 'package:segepes_app/core/ui/error_view.dart';
+import 'package:segepes_app/features/aluno/boletim/boletim_providers.dart';
 import 'package:segepes_app/features/aluno/solicitacoes/nova_solicitacao_page.dart';
+import 'package:segepes_app/features/aluno/solicitacoes/solicitacoes_providers.dart';
 
 import '../../support/fake_aluno_repository.dart';
 import '../../support/solicitacoes_harness.dart';
@@ -128,6 +131,7 @@ void main() {
 
     expect(repo.criarChamadas.single, {
       'descricao': 'Preciso para o estágio.',
+      'alunoTurmaId': 1201,
       'tipoDocumentoSolicitacaoId': 3,
     });
   });
@@ -146,6 +150,7 @@ void main() {
     expect(repo.criarChamadas.single, {
       'descricao': 'Texto.',
       'finalidade': 'Estágio',
+      'alunoTurmaId': 1201,
       'tipoDocumentoSolicitacaoId': 3,
     });
   });
@@ -184,18 +189,179 @@ void main() {
     expect(repo.criarChamadas.single, {
       'tipo': 'RevisaoNota',
       'descricao': 'Texto.',
+      'alunoTurmaId': 1201,
     });
   });
 
-  testWidgets('catálogo indisponível (offline) cai no tipo legado', (
-    tester,
-  ) async {
+  testWidgets('catálogo com falha: ErrorView com "Tentar novamente", sem lista '
+      'legada; repetir recarrega', (tester) async {
+    var falhar = true;
     final repo = _repo()
-      ..aoBuscarTipos = () async => throw erroApp(AppErrorCode.offline);
+      ..aoBuscarTipos = () async {
+        if (falhar) throw erroApp(AppErrorCode.erroInterno);
+        return [tipoDoc(3, 'Declaração de matrícula')];
+      };
     await _abrirNova(tester, repo);
 
-    expect(find.text('Outros'), findsOneWidget);
-    expect(find.text('Transferência'), findsOneWidget);
+    expect(find.byType(ErrorView), findsOneWidget);
+    expect(find.text('Tentar novamente'), findsOneWidget);
+    expect(find.text('Outros'), findsNothing);
+    expect(find.text('Transferência'), findsNothing);
+    expect(_enviar, findsNothing);
+
+    falhar = false;
+    await tester.tap(find.text('Tentar novamente'));
+    await tester.pumpAndSettle();
+
+    expect(repo.tiposChamadas, 2);
+    expect(find.byType(ErrorView), findsNothing);
+    expect(find.text('Declaração de matrícula'), findsOneWidget);
+    expect(find.text('Outros'), findsNothing);
+  });
+
+  testWidgets('catálogo com sessão inválida não desenha nada', (tester) async {
+    final repo = _repo()
+      ..aoBuscarTipos = () async => throw erroApp(AppErrorCode.sessaoInvalida);
+    await _abrirNova(tester, repo);
+
+    expect(find.byType(ErrorView), findsOneWidget); // ErrorView silenciosa
+    expect(find.text('Tentar novamente'), findsNothing);
+    expect(find.text('Outros'), findsNothing);
+    expect(_enviar, findsNothing);
+  });
+
+  testWidgets('catálogo carregado e nova busca falha: o formulário e o envio '
+      'seguem coerentes (sem cair no legado)', (tester) async {
+    var falhar = false;
+    final repo = _repo()
+      ..aoBuscarTipos = () async {
+        if (falhar) throw erroApp(AppErrorCode.erroInterno);
+        return [tipoDoc(3, 'Declaração de matrícula')];
+      };
+    final h = await abrirSolicitacoes(tester, repo);
+    await tester.tap(find.text('Nova solicitação'));
+    await tester.pumpAndSettle();
+    expect(find.text('Declaração de matrícula'), findsOneWidget);
+
+    falhar = true;
+    h.container.invalidate(tiposDocumentoProvider);
+    await tester.pumpAndSettle();
+
+    // Mesmo catálogo na tela e na validação: nada de lista legada.
+    expect(find.text('Declaração de matrícula'), findsOneWidget);
+    expect(find.text('Outros'), findsNothing);
+    await tester.tap(find.text('Declaração de matrícula'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_descricao, 'Texto.');
+    await tester.ensureVisible(_enviar);
+    await tester.tap(_enviar);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Escolha o tipo de documento.'), findsNothing);
+    expect(repo.criarChamadas.single['tipoDocumentoSolicitacaoId'], 3);
+  });
+
+  // Matrícula (alunoTurmaId): sem ele o servidor não gera a declaração.
+  group('matrícula', () {
+    Future<void> enviar(WidgetTester tester) async {
+      await tester.tap(find.text('Declaração de matrícula'));
+      await tester.pumpAndSettle();
+      await tester.enterText(_descricao, 'Texto.');
+      await tester.ensureVisible(_enviar);
+      await tester.tap(_enviar);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('matrícula escolhida é enviada', (tester) async {
+      final repo = _repo();
+      final h = await abrirSolicitacoes(tester, repo);
+      h.container.read(alunoTurmaSelecionadaProvider.notifier).state = 777;
+      await tester.tap(find.text('Nova solicitação'));
+      await tester.pumpAndSettle();
+      await enviar(tester);
+
+      expect(repo.criarChamadas.single['alunoTurmaId'], 777);
+    });
+
+    testWidgets('sem escolha, envia a matrícula marcada como ativa', (
+      tester,
+    ) async {
+      final repo = FakeAlunoRepository(
+        turmas: [
+          turmaDeTeste(1100, ativa: false),
+          turmaDeTeste(1201),
+          turmaDeTeste(1300, ativa: false),
+        ],
+      );
+      repo.aoBuscarTipos = () async => [tipoDoc(3, 'Declaração de matrícula')];
+      repo.aoCriarSolicitacao = (_) async => resumo(9100);
+      repo.aoBuscarSolicitacao = (id) async => detalhe({'id': id});
+      await _abrirNova(tester, repo);
+      await enviar(tester);
+
+      expect(repo.criarChamadas.single['alunoTurmaId'], 1201);
+    });
+
+    testWidgets('matrículas indisponíveis: omite e a criação segue', (
+      tester,
+    ) async {
+      final repo = _repo()
+        ..aoBuscarTurmas = () async => throw erroApp(AppErrorCode.offline);
+      await _abrirNova(tester, repo);
+      await enviar(tester);
+
+      expect(repo.criarChamadas, hasLength(1));
+      expect(repo.criarChamadas.single.containsKey('alunoTurmaId'), isFalse);
+      expect(repo.criarChamadas.single['tipoDocumentoSolicitacaoId'], 3);
+    });
+
+    testWidgets('nenhuma matrícula ativa (ou lista vazia): omite', (
+      tester,
+    ) async {
+      final repo = FakeAlunoRepository(
+        turmas: [turmaDeTeste(1100, ativa: false)],
+      );
+      repo.aoBuscarTipos = () async => [tipoDoc(3, 'Declaração de matrícula')];
+      repo.aoCriarSolicitacao = (_) async => resumo(9100);
+      repo.aoBuscarSolicitacao = (id) async => detalhe({'id': id});
+      await _abrirNova(tester, repo);
+      await enviar(tester);
+
+      expect(repo.criarChamadas.single.containsKey('alunoTurmaId'), isFalse);
+    });
+  });
+
+  testWidgets('Voltar do sistema durante o envio não sai; depois, segue ao '
+      'detalhe', (tester) async {
+    final c = Completer<void>();
+    final repo = _repo()
+      ..aoCriarSolicitacao = (_) async {
+        await c.future;
+        return resumo(9100);
+      };
+    final h = await abrirSolicitacoes(tester, repo);
+    await tester.tap(find.text('Nova solicitação'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Declaração de matrícula'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_descricao, 'Texto.');
+    await tester.ensureVisible(_enviar);
+    await tester.tap(_enviar);
+    await tester.pump();
+
+    // Back do sistema e seta do AppBar: ambos ignorados com envio em curso.
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(rotaAtual(h.router), '/aluno/solicitacoes/nova');
+    await tester.tap(find.byType(BackButton));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(rotaAtual(h.router), '/aluno/solicitacoes/nova');
+    expect(find.byType(NovaSolicitacaoPage), findsOneWidget);
+
+    c.complete();
+    await tester.pumpAndSettle();
+    expect(rotaAtual(h.router), '/aluno/solicitacoes/9100');
+    expect(repo.criarChamadas, hasLength(1));
   });
 
   testWidgets('sucesso: atualiza a lista e abre o detalhe no lugar do form', (

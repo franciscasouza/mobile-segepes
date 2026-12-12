@@ -2,11 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/errors/app_exception.dart';
 import '../../../core/ui/error_view.dart';
 import '../../../core/ui/loading_view.dart';
+import '../../../data/cache/cached_fetch.dart';
+import '../../../data/models/aluno_turma.dart';
 import '../../../data/models/solicitacao.dart';
 import '../../../app_providers.dart';
+import '../boletim/boletim_providers.dart';
 import 'solicitacoes_page.dart' show comoAppException;
 import 'solicitacoes_providers.dart';
 
@@ -62,6 +64,8 @@ class _NovaSolicitacaoPageState extends ConsumerState<NovaSolicitacaoPage> {
   }
 
   void _voltar() {
+    // Com a criação em andamento o usuário fica: ao terminar, vai ao detalhe.
+    if (_enviando) return;
     final router = GoRouter.of(context);
     if (router.canPop()) {
       router.pop();
@@ -72,7 +76,10 @@ class _NovaSolicitacaoPageState extends ConsumerState<NovaSolicitacaoPage> {
 
   Future<void> _enviar() async {
     if (_enviando) return;
-    final catalogo = ref.read(tiposDocumentoProvider).value ?? const [];
+    // A MESMA derivação do `build`: o formulário só aparece com o catálogo
+    // carregado; vazio -> tipo legado, nunca "indisponível" -> legado.
+    final catalogo = ref.read(tiposDocumentoProvider).value;
+    if (catalogo == null) return;
     final usaCatalogo = catalogo.isNotEmpty;
     final descricao = _descricao.text.trim();
     final finalidade = _finalidade.text.trim();
@@ -111,14 +118,23 @@ class _NovaSolicitacaoPageState extends ConsumerState<NovaSolicitacaoPage> {
     });
     final repo = ref.read(alunoRepositoryProvider);
     final container = ref.container;
+    final escolhida = ref.read(alunoTurmaSelecionadaProvider);
+    final turmasFuturo = escolhida == null
+        ? ref.read(turmasProvider.future)
+        : null;
     final SolicitacaoResumo criada;
     try {
+      // Sem `alunoTurmaId` o servidor grava a solicitação sem matrícula e a
+      // secretaria perde o gerador automático da declaração. Indisponível:
+      // omite (nunca bloqueia a criação).
+      final alunoTurmaId = escolhida ?? await _turmaAtiva(turmasFuturo);
       criada = await repo.criarSolicitacao(
         NovaSolicitacao(
           descricao: descricao,
           finalidade: finalidade.isEmpty ? null : finalidade,
           tipo: usaCatalogo ? null : _tipoLegado,
           tipoDocumentoSolicitacaoId: usaCatalogo ? _tipoId : null,
+          alunoTurmaId: alunoTurmaId,
         ),
       );
     } on Object catch (erro) {
@@ -138,28 +154,52 @@ class _NovaSolicitacaoPageState extends ConsumerState<NovaSolicitacaoPage> {
     context.pushReplacement(rotaDaSolicitacao(criada.id));
   }
 
+  /// `alunoTurmaId` da matrícula marcada como ativa nas matrículas já
+  /// compartilhadas; `null` se indisponíveis, vazias ou sem nenhuma ativa.
+  Future<int?> _turmaAtiva(Future<Loaded<List<TurmaAluno>>>? futuro) async {
+    if (futuro == null) return null;
+    try {
+      final turmas = (await futuro).data;
+      for (final t in turmas) {
+        if (t.ativa) return t.alunoTurmaId;
+      }
+    } on Object {
+      // Matrículas indisponíveis não impedem a solicitação.
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final tipos = ref.watch(tiposDocumentoProvider);
+    // Mantém as matrículas carregadas (e já pedidas) para o envio.
+    ref.watch(turmasProvider);
+    final catalogo = tipos.value;
     final erro = tipos.error;
     final Widget corpo;
-    if (tipos.isLoading && !tipos.hasValue) {
+    if (catalogo != null) {
+      // Catálogo carregado (mesmo que uma nova busca tenha falhado): vazio
+      // -> tipo legado obrigatório; senão, só os tipos do catálogo.
+      corpo = _formulario(context, catalogo);
+    } else if (erro == null) {
       corpo = const LoadingView();
-    } else if (erro is AppException && erro.erroSilencioso) {
-      corpo = const SizedBox.shrink();
     } else {
-      // Catálogo vazio ou indisponível: cai no tipo legado (obrigatório).
-      corpo = _formulario(
-        context,
-        tipos.hasError ? const <TipoDocumento>[] : tipos.value ?? const [],
+      // Catálogo indisponível NÃO vira lista legada: o pedido sairia sem o
+      // tipo do catálogo da instituição. Silencioso (sessão) não desenha nada.
+      corpo = ErrorView(
+        comoAppException(erro),
+        aoTentarDeNovo: () => ref.invalidate(tiposDocumentoProvider),
       );
     }
-    return Scaffold(
-      appBar: AppBar(
-        leading: BackButton(onPressed: _voltar),
-        title: const Text('Nova solicitação'),
+    return PopScope(
+      canPop: !_enviando,
+      child: Scaffold(
+        appBar: AppBar(
+          leading: BackButton(onPressed: _voltar),
+          title: const Text('Nova solicitação'),
+        ),
+        body: corpo,
       ),
-      body: corpo,
     );
   }
 
