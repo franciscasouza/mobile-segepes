@@ -1,0 +1,6 @@
+[
+  { "diaSemana": 1, "diaSemanaNome": "Segunda-Feira", "hora": "19:00", "nomeDisciplina": "Matemática Exemplo" },
+  { "diaSemana": 1, "diaSemanaNome": "Segunda-Feira", "hora": "20:40", "nomeDisciplina": "Português Exemplo" },
+  { "diaSemana": 3, "diaSemanaNome": "Quarta-Feira", "hora": "19:00", "nomeDisciplina": "Artes Exemplo" },
+  { "diaSemana": 5, "diaSemanaNome": "Sexta-Feira", "hora": "19:00", "nomeDisciplina": "Informática Exemplo" }
+]

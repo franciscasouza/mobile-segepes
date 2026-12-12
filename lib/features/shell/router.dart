@@ -8,6 +8,9 @@ import '../auth/auth_controller.dart';
 import '../auth/login_page.dart';
 import '../auth/trocar_senha_page.dart';
 import '../aluno/boletim/boletim_page.dart';
+import '../aluno/conteudos/conteudos_page.dart';
+import '../aluno/frequencia/frequencia_page.dart';
+import '../aluno/horario/horario_page.dart';
 import 'aluno_shell.dart';
 import 'placeholders.dart';
 import 'professor_provisorio_page.dart';
@@ -87,8 +90,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/aluno/frequencia',
-                builder: (_, _) =>
-                    const PlaceholderPage('Frequência', comAppBar: false),
+                builder: (_, _) => const FrequenciaPage(),
               ),
             ],
           ),
@@ -96,8 +98,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/aluno/horario',
-                builder: (_, _) =>
-                    const PlaceholderPage('Horário', comAppBar: false),
+                builder: (_, _) => const HorarioPage(),
               ),
             ],
           ),
@@ -128,7 +129,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/aluno/disciplinas/:id/conteudos',
-        builder: (_, _) => const PlaceholderPage('Conteúdos'),
+        builder: (_, state) => ConteudosPage.daRota(state),
       ),
       GoRoute(
         path: '/aluno/carteirinha',

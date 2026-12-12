@@ -46,8 +46,14 @@ Future<ProviderContainer> _abrir(
       ),
       GoRoute(
         path: '/aluno/disciplinas/:id/conteudos',
-        builder: (_, state) =>
-            Scaffold(body: Text('conteudos ${state.pathParameters['id']}')),
+        builder: (_, state) => Scaffold(
+          body: Column(
+            children: [
+              Text('conteudos ${state.pathParameters['id']}'),
+              Text('nome ${state.uri.queryParameters['nome']}'),
+            ],
+          ),
+        ),
       ),
     ],
   );
@@ -273,6 +279,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('conteudos 5001'), findsOneWidget);
+    // O nome vai na query, para o título da tela de conteúdos.
+    expect(find.text('nome Matemática Exemplo'), findsOneWidget);
   });
 
   testWidgets('etapas aparecem ao expandir e não antes', (tester) async {

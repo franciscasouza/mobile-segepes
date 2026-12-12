@@ -3,8 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format/formatters.dart';
-import '../../../core/ui/offline_badge.dart';
 import '../../../data/models/aluno_boletim.dart';
+import '../com_matricula.dart';
+import '../conteudos/conteudos_page.dart';
 import '../loaded_async_view.dart';
 import 'boletim_providers.dart';
 
@@ -23,48 +24,23 @@ class BoletimPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return LoadedAsyncView(
-      valor: ref.watch(turmasProvider),
+    return ComMatricula(
       aoTentarDeNovo: () => _atualizar(ref),
-      // O aviso de dado antigo é o do boletim (abaixo), para não aparecer duas
-      // vezes; só o caso "sem matrícula" mostra o das matrículas.
-      avisoDeDadoAntigo: false,
-      construir: (turmas, carregadas) {
-        if (turmas.isEmpty) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (carregadas.antigo) OfflineBadge(carregadas.fetchedAt),
-              const Expanded(
-                child: Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'Você ainda não possui matrícula.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        }
-        return LoadedAsyncView(
-          valor: ref.watch(boletimProvider),
-          aoTentarDeNovo: () => ref.invalidate(boletimProvider),
-          construir: (boletim, _) => RefreshIndicator(
-            onRefresh: () async {
-              _atualizar(ref);
-              try {
-                await ref.read(boletimProvider.future);
-              } on Object {
-                // O erro aparece na própria tela.
-              }
-            },
-            child: _BoletimLista(boletim),
-          ),
-        );
-      },
+      construir: (_) => LoadedAsyncView(
+        valor: ref.watch(boletimProvider),
+        aoTentarDeNovo: () => ref.invalidate(boletimProvider),
+        construir: (boletim, _) => RefreshIndicator(
+          onRefresh: () async {
+            _atualizar(ref);
+            try {
+              await ref.read(boletimProvider.future);
+            } on Object {
+              // O erro aparece na própria tela.
+            }
+          },
+          child: _BoletimLista(boletim),
+        ),
+      ),
     );
   }
 }
@@ -216,7 +192,7 @@ class _DisciplinaTileState extends State<_DisciplinaTile> {
         ListTile(
           onTap: d.temConteudo
               ? () => context.push(
-                  '/aluno/disciplinas/${d.alunoDisciplinaId}/conteudos',
+                  caminhoDosConteudos(d.alunoDisciplinaId, d.nomeDisciplina),
                 )
               : null,
           title: Text(d.nomeDisciplina),

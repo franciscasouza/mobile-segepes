@@ -1,0 +1,40 @@
+{
+  "alunoTurmaId": 1201,
+  "frequenciaGeral": 90.25,
+  "frequenciaMinimaAprovacao": 75,
+  "geradoEm": "2026-12-12T13:20:00+00:00",
+  "disciplinas": [
+    {
+      "alunoDisciplinaId": 5001,
+      "nomeDisciplina": "Matemática Exemplo",
+      "totalAulas": 40,
+      "totalFaltas": 4,
+      "percentualFrequencia": 90,
+      "dispensado": false
+    },
+    {
+      "alunoDisciplinaId": 5002,
+      "nomeDisciplina": "Português Exemplo",
+      "totalAulas": 36,
+      "totalFaltas": 0,
+      "percentualFrequencia": 100,
+      "dispensado": false
+    },
+    {
+      "alunoDisciplinaId": 5003,
+      "nomeDisciplina": "Artes Exemplo",
+      "totalAulas": null,
+      "totalFaltas": null,
+      "percentualFrequencia": null,
+      "dispensado": true
+    },
+    {
+      "alunoDisciplinaId": 0,
+      "nomeDisciplina": "Informática Exemplo",
+      "totalAulas": null,
+      "totalFaltas": null,
+      "percentualFrequencia": null,
+      "dispensado": false
+    }
+  ]
+}

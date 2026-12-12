@@ -4,6 +4,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:segepes_app/data/cache/cached_fetch.dart';
 import 'package:segepes_app/data/models/aluno_boletim.dart';
+import 'package:segepes_app/data/models/aluno_conteudo.dart';
+import 'package:segepes_app/data/models/aluno_frequencia.dart';
+import 'package:segepes_app/data/models/aluno_horario.dart';
 import 'package:segepes_app/data/models/aluno_turma.dart';
 import 'package:segepes_app/data/repositories/aluno_repository.dart';
 
@@ -11,6 +14,11 @@ import 'package:segepes_app/data/repositories/aluno_repository.dart';
 Map<String, dynamic> fixtureJson(String nome) =>
     jsonDecode(File('test/fixtures/$nome').readAsStringSync())
         as Map<String, dynamic>;
+
+/// Lista JSON (`[...]`) de `test/fixtures/<nome>`, como mapas.
+List<Map<String, dynamic>> fixtureLista(String nome) =>
+    (jsonDecode(File('test/fixtures/$nome').readAsStringSync()) as List)
+        .cast<Map<String, dynamic>>();
 
 /// [Loaded] de teste: por padrão dado novo (não antigo) gravado em 2026-12-12
 /// 13:30 UTC.
@@ -50,10 +58,32 @@ class FakeAlunoRepository extends Fake implements AlunoRepository {
   Future<Loaded<List<TurmaAluno>>> Function() aoBuscarTurmas;
   Future<Loaded<Boletim>> Function(int? alunoTurmaId) aoBuscarBoletim;
 
+  Future<Loaded<Frequencia>> Function(int? alunoTurmaId) aoBuscarFrequencia = (
+    _,
+  ) async => carregado(Frequencia.fromJson(fixtureJson('frequencia.json')));
+  Future<Loaded<List<HorarioItem>>> Function(int? alunoTurmaId)
+  aoBuscarHorario = (_) async => carregado(
+    fixtureLista('horario.json').map(HorarioItem.fromJson).toList(),
+  );
+  Future<Loaded<List<ConteudoAula>>> Function(
+    int alunoDisciplinaId,
+    int? alunoTurmaId,
+  )
+  aoBuscarConteudos = (_, _) async => carregado(
+    fixtureLista('conteudos.json').map(ConteudoAula.fromJson).toList(),
+  );
+
   int turmasChamadas = 0;
 
   /// `alunoTurmaId` de cada chamada a [boletim], na ordem.
   final List<int?> boletimChamadas = [];
+
+  /// `alunoTurmaId` de cada chamada a [frequencia] e a [horario], na ordem.
+  final List<int?> frequenciaChamadas = [];
+  final List<int?> horarioChamadas = [];
+
+  /// `(alunoDisciplinaId, alunoTurmaId)` de cada chamada a [conteudos].
+  final List<(int, int?)> conteudosChamadas = [];
 
   @override
   Future<Loaded<List<TurmaAluno>>> turmas() {
@@ -65,5 +95,26 @@ class FakeAlunoRepository extends Fake implements AlunoRepository {
   Future<Loaded<Boletim>> boletim({int? alunoTurmaId}) {
     boletimChamadas.add(alunoTurmaId);
     return aoBuscarBoletim(alunoTurmaId);
+  }
+
+  @override
+  Future<Loaded<Frequencia>> frequencia({int? alunoTurmaId}) {
+    frequenciaChamadas.add(alunoTurmaId);
+    return aoBuscarFrequencia(alunoTurmaId);
+  }
+
+  @override
+  Future<Loaded<List<HorarioItem>>> horario({int? alunoTurmaId}) {
+    horarioChamadas.add(alunoTurmaId);
+    return aoBuscarHorario(alunoTurmaId);
+  }
+
+  @override
+  Future<Loaded<List<ConteudoAula>>> conteudos(
+    int alunoDisciplinaId, {
+    int? alunoTurmaId,
+  }) {
+    conteudosChamadas.add((alunoDisciplinaId, alunoTurmaId));
+    return aoBuscarConteudos(alunoDisciplinaId, alunoTurmaId);
   }
 }
