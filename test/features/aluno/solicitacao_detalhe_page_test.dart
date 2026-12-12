@@ -256,6 +256,54 @@ void main() {
       expect(find.text('A solicitação está encerrada.'), findsOneWidget);
     });
 
+    testWidgets('conversa longa: o erro de envio aparece junto da caixa, não '
+        'perto do título "Mensagens"', (tester) async {
+      final repo = FakeAlunoRepository();
+      repo.aoBuscarSolicitacao = (_) async => detalhe({
+        'mensagens': [
+          for (var i = 0; i < 30; i++)
+            {
+              'autor': i.isEven ? 'Você' : 'Secretaria',
+              'texto': 'Mensagem número $i.',
+              'em': '2026-12-05T14:30:00-03:00',
+            },
+        ],
+      });
+      repo.aoEnviarMensagem = (_, _) async =>
+          throw erroApp(AppErrorCode.offline);
+      await abrirSolicitacoes(tester, repo, inicial: _rota);
+      // Tela de celular: a caixa fica abaixo da dobra.
+      tester.view.physicalSize = const Size(800, 600);
+      await tester.pumpAndSettle();
+      expect(_campoMensagem, findsNothing);
+
+      await tester.fling(
+        find.byType(ListView).first,
+        const Offset(0, -6000),
+        4000,
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(_campoMensagem, 'Meu texto');
+      await tester.ensureVisible(_enviarMensagem);
+      await tester.tap(_enviarMensagem);
+      await tester.pumpAndSettle();
+
+      final aviso = find.text(
+        'Sem conexão com a internet. Verifique sua rede e tente novamente.',
+      );
+      expect(aviso, findsOneWidget);
+      // Visível na tela e logo acima da caixa; o título "Mensagens" ficou
+      // para trás (fora da árvore montada).
+      final altura = tester.view.physicalSize.height;
+      final topoAviso = tester.getTopLeft(aviso).dy;
+      final baseAviso = tester.getBottomLeft(aviso).dy;
+      final topoCaixa = tester.getTopLeft(_campoMensagem).dy;
+      expect(topoAviso, inInclusiveRange(0, altura));
+      expect(topoCaixa, inInclusiveRange(0, altura));
+      expect(topoCaixa - baseAviso, inInclusiveRange(0, 60));
+      expect(find.text('Mensagens'), findsNothing);
+    });
+
     testWidgets('sessão inválida: sem mensagem e sem repetir', (tester) async {
       final repo = _com(detalhe())
         ..aoEnviarMensagem = (_, _) async =>

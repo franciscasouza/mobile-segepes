@@ -272,22 +272,15 @@ class _DetalheCorpoState extends ConsumerState<_DetalheCorpo> {
           const SizedBox(height: 8),
           Text('Mensagens', style: tema.textTheme.titleMedium),
           const SizedBox(height: 8),
-          if (_avisoEnvio != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                _avisoEnvio!,
-                style: tema.textTheme.bodyMedium?.copyWith(
-                  color: tema.colorScheme.error,
-                ),
-              ),
-            ),
           if (d.mensagens.isEmpty)
             const Text('Nenhuma mensagem.')
           else
             for (final (i, m) in d.mensagens.indexed)
               // Posição, não conteúdo: mensagens podem se repetir.
               _Bolha(key: ValueKey('mensagem-$i'), mensagem: m),
+          // Junto da caixa (ou no lugar dela, se a solicitação foi encerrada):
+          // com conversa longa, é onde o usuário está olhando ao enviar.
+          if (_avisoEnvio != null) _avisoDeEnvio(context),
           if (d.podeEnviarMensagem) _caixaDeMensagem(context),
           if (d.podeCancelar) _botaoCancelar(context),
         ],
@@ -326,6 +319,19 @@ class _DetalheCorpoState extends ConsumerState<_DetalheCorpo> {
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _avisoDeEnvio(BuildContext context) {
+    final tema = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Text(
+        _avisoEnvio!,
+        style: tema.textTheme.bodyMedium?.copyWith(
+          color: tema.colorScheme.error,
+        ),
       ),
     );
   }
