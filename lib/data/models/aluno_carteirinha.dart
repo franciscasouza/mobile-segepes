@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-import '../../core/format/formatters.dart';
 import 'json_helpers.dart';
 
 @immutable
@@ -23,7 +22,7 @@ class Carteirinha {
     curso: json['curso'] as String? ?? '',
     turma: json['turma'] as String? ?? '',
     urlValidacao: json['urlValidacao'] as String,
-    emitidaEm: parseInstante(json['emitidaEm'] as String),
+    emitidaEm: instanteOpcional(json['emitidaEm']),
     expiraEm: instanteOpcional(json['expiraEm']),
   );
 
@@ -35,7 +34,10 @@ class Carteirinha {
 
   /// O app desenha o QR a partir desta URL (o servidor não envia imagem).
   final String urlValidacao;
-  final DateTime emitidaEm;
+
+  /// O servidor a declara anulável (`DateTimeOffset?`); nulo = sem a linha
+  /// "Emitida em" na tela.
+  final DateTime? emitidaEm;
   final DateTime? expiraEm;
 
   @override

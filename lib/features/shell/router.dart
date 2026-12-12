@@ -8,6 +8,7 @@ import '../auth/auth_controller.dart';
 import '../auth/login_page.dart';
 import '../auth/trocar_senha_page.dart';
 import '../aluno/boletim/boletim_page.dart';
+import '../aluno/carteirinha/carteirinha_page.dart';
 import '../aluno/conteudos/conteudos_page.dart';
 import '../aluno/frequencia/frequencia_page.dart';
 import '../aluno/horario/horario_page.dart';
@@ -48,7 +49,7 @@ String? redirecionar(AuthState estado, String local) {
 final _raizKey = GlobalKey<NavigatorState>(debugLabel: 'raiz');
 
 /// Roteador do app. Reavalia o redirecionamento a cada mudança do
-/// `AuthState`. As páginas das Tasks 11-16 ainda são placeholders
+/// `AuthState`. As páginas das Tasks 14-16 ainda são placeholders
 /// (`placeholders.dart`); cada tarefa troca a sua aqui.
 final routerProvider = Provider<GoRouter>((ref) {
   final mudou = ValueNotifier<int>(0);
@@ -133,7 +134,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/aluno/carteirinha',
-        builder: (_, _) => const PlaceholderPage('Carteirinha'),
+        builder: (_, _) => const CarteirinhaPage(),
       ),
       GoRoute(
         path: '/notificacoes',

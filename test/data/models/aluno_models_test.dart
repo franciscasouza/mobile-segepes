@@ -291,6 +291,21 @@ void main() {
       expect(c.expiraEm, DateTime.utc(2027, 1, 1, 2, 59, 59));
     });
 
+    test('emitidaEm nulo é aceito (o servidor o declara anulável)', () {
+      final c = Carteirinha.fromJson(
+        fixture('carteirinha.json')..['emitidaEm'] = null,
+      );
+      expect(c.emitidaEm, isNull);
+    });
+
+    test('CPF eventual no JSON não é lido nem aparece no toString', () {
+      final c = Carteirinha.fromJson(
+        fixture('carteirinha.json')..['cpf'] = '000.000.000-00',
+      );
+      expect(c.toString(), isNot(contains('000')));
+      expect(c.toString(), isNot(contains('Aluno')));
+    });
+
     test('expiraEm nulo é aceito', () {
       final c = Carteirinha.fromJson(
         fixture('carteirinha.json')..['expiraEm'] = null,

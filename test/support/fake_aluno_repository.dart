@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:segepes_app/data/cache/cached_fetch.dart';
 import 'package:segepes_app/data/models/aluno_boletim.dart';
+import 'package:segepes_app/data/models/aluno_carteirinha.dart';
 import 'package:segepes_app/data/models/aluno_conteudo.dart';
 import 'package:segepes_app/data/models/aluno_frequencia.dart';
 import 'package:segepes_app/data/models/aluno_horario.dart';
@@ -73,6 +75,11 @@ class FakeAlunoRepository extends Fake implements AlunoRepository {
     fixtureLista('conteudos.json').map(ConteudoAula.fromJson).toList(),
   );
 
+  Future<Loaded<Carteirinha>> Function(int? alunoTurmaId) aoBuscarCarteirinha =
+      (_) async =>
+          carregado(Carteirinha.fromJson(fixtureJson('carteirinha.json')));
+  Future<Uint8List> Function() aoBuscarFoto = () async => Uint8List(0);
+
   int turmasChamadas = 0;
 
   /// `alunoTurmaId` de cada chamada a [boletim], na ordem.
@@ -84,6 +91,11 @@ class FakeAlunoRepository extends Fake implements AlunoRepository {
 
   /// `(alunoDisciplinaId, alunoTurmaId)` de cada chamada a [conteudos].
   final List<(int, int?)> conteudosChamadas = [];
+
+  /// `alunoTurmaId` de cada chamada a [carteirinha] (a rota pode EMITIR).
+  final List<int?> carteirinhaChamadas = [];
+
+  int fotoChamadas = 0;
 
   @override
   Future<Loaded<List<TurmaAluno>>> turmas() {
@@ -116,5 +128,17 @@ class FakeAlunoRepository extends Fake implements AlunoRepository {
   }) {
     conteudosChamadas.add((alunoDisciplinaId, alunoTurmaId));
     return aoBuscarConteudos(alunoDisciplinaId, alunoTurmaId);
+  }
+
+  @override
+  Future<Loaded<Carteirinha>> carteirinha({int? alunoTurmaId}) {
+    carteirinhaChamadas.add(alunoTurmaId);
+    return aoBuscarCarteirinha(alunoTurmaId);
+  }
+
+  @override
+  Future<Uint8List> foto() {
+    fotoChamadas++;
+    return aoBuscarFoto();
   }
 }
