@@ -13,6 +13,10 @@ enum AppErrorCode {
   erroInterno,
   offline,
   desconhecido,
+
+  /// Operação abandonada porque o contexto mudou no meio dela (logout,
+  /// troca de contexto). Cancelamento silencioso: a tela não mostra erro.
+  cancelado,
 }
 
 /// Erro de domínio já traduzido a partir da resposta HTTP (ou da falta dela).

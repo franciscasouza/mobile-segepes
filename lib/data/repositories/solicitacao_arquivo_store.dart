@@ -26,45 +26,43 @@ class SolicitacaoArquivoStore {
   Future<Directory> _diretorio() async =>
       Directory(p.join((await _temporario()).path, _subdiretorio));
 
-  AppException _encerrada() => const AppException(
-    code: AppErrorCode.sessaoInvalida,
-    message: 'Sessão encerrada.',
+  AppException _cancelada() => const AppException(
+    code: AppErrorCode.cancelado,
+    message: 'Operação cancelada.',
   );
 
-  void _conferir(int? geracaoEsperada) {
-    if (geracaoEsperada != null && geracaoEsperada != _geracao) {
-      throw _encerrada();
-    }
+  void _conferir(int geracaoEsperada) {
+    if (geracaoEsperada != _geracao) throw _cancelada();
   }
 
   /// Grava (ou sobrescreve) o PDF da solicitação e devolve o arquivo.
   ///
-  /// Com [geracaoEsperada], lança [AppException] `sessaoInvalida` e não deixa
-  /// arquivo se um [limpar] aconteceu desde então (antes, durante ou depois da
-  /// gravação).
+  /// Lança [AppException] `cancelado` e não deixa arquivo se um [limpar]
+  /// aconteceu desde que [geracaoEsperada] foi lida (antes, durante ou depois
+  /// da gravação).
   Future<File> salvar(
     int solicitacaoId,
     Uint8List bytes, {
-    int? geracaoEsperada,
+    required int geracaoEsperada,
   }) async {
     _conferir(geracaoEsperada);
     final dir = await _diretorio();
-    await dir.create(recursive: true);
-    _conferir(geracaoEsperada);
-
     final destino = File(p.join(dir.path, 'solicitacao_$solicitacaoId.pdf'));
     // Grava num arquivo auxiliar e renomeia: nunca fica um PDF pela metade.
     final parcial = File('${destino.path}.parcial');
     try {
+      await dir.create(recursive: true);
+      _conferir(geracaoEsperada);
       await parcial.writeAsBytes(bytes, flush: true);
       _conferir(geracaoEsperada);
       await parcial.rename(destino.path);
       _conferir(geracaoEsperada);
     } on Object {
       await _apagarSilencioso(parcial);
-      if (geracaoEsperada != null && geracaoEsperada != _geracao) {
+      if (geracaoEsperada != _geracao) {
         await _apagarSilencioso(destino);
-        throw _encerrada();
+        await _apagarDiretorioVazio(dir);
+        throw _cancelada();
       }
       rethrow;
     }
@@ -93,6 +91,15 @@ class SolicitacaoArquivoStore {
       if (await f.exists()) await f.delete();
     } on FileSystemException {
       // Já foi removido junto com o diretório.
+    }
+  }
+
+  /// Um [limpar] que cai durante o `create` deixaria o diretório vazio de volta.
+  Future<void> _apagarDiretorioVazio(Directory dir) async {
+    try {
+      await dir.delete(); // sem recursive: só se estiver vazio
+    } on FileSystemException {
+      // Não existe ou tem conteúdo (de uma gravação mais nova): deixa.
     }
   }
 }

@@ -21,6 +21,13 @@ class _CacheQueFalha extends InMemoryCacheStore {
   }
 }
 
+class _PdfQueFalha extends SolicitacaoArquivoStore {
+  @override
+  Future<void> limpar() async {
+    throw const FormatException('disco');
+  }
+}
+
 Map<String, Object?> _contexto() => {
   'instituicaoId': 7,
   'nomeInstituicao': 'Escola X',
@@ -57,7 +64,9 @@ void main() {
     final cache = InMemoryCacheStore();
     final c = criar(cache);
     await cache.write('aluno:boletim:default', '{}');
-    await c.read(solicitacaoArquivoStoreProvider).salvar(1, <int>[37].asBytes);
+    await c
+        .read(solicitacaoArquivoStoreProvider)
+        .salvar(1, <int>[37].asBytes, geracaoEsperada: 0);
 
     await c.read(limparCachesProvider)();
 
@@ -68,11 +77,46 @@ void main() {
 
   test('se o cache falhar, o PDF ainda é apagado e o erro sobe', () async {
     final c = criar(_CacheQueFalha());
-    await c.read(solicitacaoArquivoStoreProvider).salvar(1, <int>[37].asBytes);
+    await c
+        .read(solicitacaoArquivoStoreProvider)
+        .salvar(1, <int>[37].asBytes, geracaoEsperada: 0);
 
     await expectLater(c.read(limparCachesProvider)(), throwsStateError);
 
     expect(pdf().existsSync(), isFalse);
+  });
+
+  test(
+    'se o armazenamento de PDF falhar, o cache é apagado e o erro sobe',
+    () async {
+      final cache = InMemoryCacheStore();
+      final c = ProviderContainer(
+        overrides: [
+          cacheStoreProvider.overrideWithValue(cache),
+          solicitacaoArquivoStoreProvider.overrideWithValue(_PdfQueFalha()),
+        ],
+      );
+      addTearDown(c.dispose);
+      await cache.write('aluno:turmas', '[]');
+
+      await expectLater(
+        c.read(limparCachesProvider)(),
+        throwsA(isA<FormatException>()),
+      );
+
+      expect(await cache.read('aluno:turmas'), isNull);
+    },
+  );
+
+  test('se os dois falharem, o primeiro erro (cache) é o que sobe', () async {
+    final c = ProviderContainer(
+      overrides: [
+        cacheStoreProvider.overrideWithValue(_CacheQueFalha()),
+        solicitacaoArquivoStoreProvider.overrideWithValue(_PdfQueFalha()),
+      ],
+    );
+    addTearDown(c.dispose);
+    await expectLater(c.read(limparCachesProvider)(), throwsStateError);
   });
 
   test('os repositórios usam o Dio autenticado e o cache injetado', () async {

@@ -50,6 +50,18 @@ Future<QueryExecutor> abrirBancoCriptografado({required String chave}) async {
   return abrirBancoEm(File(p.join(dir.path, _nomeArquivo)), chave: chave);
 }
 
+/// Apaga o arquivo do banco local (e `-wal`, `-shm`, `-journal`) pelo
+/// CAMINHO, sem abrir nem precisar de chave. Usado quando o banco não abre: o
+/// cache de um usuário não pode sobreviver ao próximo. Lança se não conseguir.
+Future<void> apagarBancoCriptografado() async {
+  final dir = await getApplicationSupportDirectory();
+  await apagarBancoEm(File(p.join(dir.path, _nomeArquivo)));
+}
+
+/// Parte testável de [apagarBancoCriptografado]. Idempotente.
+@visibleForTesting
+Future<void> apagarBancoEm(File arquivo) => _apagarBanco(arquivo);
+
 /// Parte testável de [abrirBancoCriptografado]: abre [arquivo] com [chave] ou,
 /// se o arquivo for ilegível com ela, apaga e recria.
 ///

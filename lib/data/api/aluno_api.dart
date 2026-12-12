@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import '../models/solicitacao.dart';
 import 'api_chamada.dart';
+import 'dio_factory.dart';
 
 /// Rotas `aluno/**`. As leituras que passam pelo cache devolvem o `data` JSON
 /// cru (quem converte é o repositório, dentro de `cachedFetch`); as demais já
@@ -73,6 +74,21 @@ class AlunoApi {
   Future<void> cancelarSolicitacao(int id) =>
       _c.vazio('POST', 'aluno/solicitacoes/$id/cancelar');
 
-  Future<Uint8List> arquivo(int id) =>
-      _c.bytes('aluno/solicitacoes/$id/arquivo');
+  /// Só devolve bytes que começam com `%PDF-`: um `200` em HTML (portal
+  /// cativo, proxy) é resposta inválida e não pode ser gravado como PDF.
+  Future<Uint8List> arquivo(int id) async {
+    final bytes = await _c.bytes('aluno/solicitacoes/$id/arquivo');
+    if (!_ehPdf(bytes)) throw respostaInvalida();
+    return bytes;
+  }
+
+  static const _magicPdf = <int>[0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
+
+  static bool _ehPdf(Uint8List b) {
+    if (b.length < _magicPdf.length) return false;
+    for (var i = 0; i < _magicPdf.length; i++) {
+      if (b[i] != _magicPdf[i]) return false;
+    }
+    return true;
+  }
 }

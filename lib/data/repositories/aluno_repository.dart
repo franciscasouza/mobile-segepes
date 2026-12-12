@@ -113,7 +113,7 @@ class AlunoRepository {
   ///
   /// Se um `limpar()` do armazenamento (logout, troca de contexto) acontecer
   /// enquanto o download está em andamento, nada é gravado e lança
-  /// `AppException` `sessaoInvalida`. Sempre baixa de novo (o PDF pode ter sido
+  /// `AppException` `cancelado`. Sempre baixa de novo (o PDF pode ter sido
   /// substituído no servidor).
   Future<File> baixarArquivo(int id) async {
     final geracao = _arquivos.geracao;

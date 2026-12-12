@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
@@ -20,12 +21,16 @@ const _receiveTimeout = Duration(seconds: 30);
 Object? decodeBody(Response<dynamic> r) {
   final data = r.data;
   if (data == null) return null;
-  if (data is Map || data is List) return data as Object;
+  if (data is Map) return data as Object;
   final String text;
   if (data is String) {
     text = data;
-  } else if (data is List<int>) {
-    text = utf8.decode(data, allowMalformed: true);
+  } else if (data is Uint8List || data is List<int>) {
+    // Antes do caso "lista": o corpo de `ResponseType.bytes` é uma lista de
+    // inteiros e precisa ser decodificado como texto.
+    text = utf8.decode(data as List<int>, allowMalformed: true);
+  } else if (data is List) {
+    return data as Object;
   } else {
     return null;
   }

@@ -81,7 +81,7 @@ final cacheStoreProvider = Provider<CacheStore>((ref) {
     return DriftCacheStore(
       AppDatabase(await abrirBancoCriptografado(chave: chave)),
     );
-  });
+  }, apagarArquivos: apagarBancoCriptografado);
 });
 
 /// PDFs baixados das solicitações (arquivo temporário privado).

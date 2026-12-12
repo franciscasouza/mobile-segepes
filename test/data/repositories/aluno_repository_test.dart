@@ -633,6 +633,61 @@ void main() {
       );
     });
 
+    test('200 que não é PDF (portal cativo em HTML) não é gravado', () async {
+      final a = await _criar({
+        'GET aluno/solicitacoes/9001/arquivo': [
+          FakeResponse.text(
+            200,
+            '<html>entre no wifi</html>',
+            contentType: 'text/html',
+          ),
+          FakeResponse.text(
+            200,
+            'PDF-sem-o-magic',
+            contentType: 'application/pdf',
+          ),
+        ],
+      });
+      for (var i = 0; i < 2; i++) {
+        final e = await _falha(a.repo.baixarArquivo(9001));
+        expect(e.code, AppErrorCode.erroInterno, reason: 'caso $i');
+      }
+      expect(
+        File('${a.temp.path}/solicitacoes/solicitacao_9001.pdf').existsSync(),
+        isFalse,
+      );
+      expect(Directory('${a.temp.path}/solicitacoes').existsSync(), isFalse);
+    });
+
+    test(
+      'erro JSON que chega como bytes mantém a mensagem do servidor',
+      () async {
+        final a = await _criar({
+          'GET aluno/solicitacoes/9001/arquivo': [
+            FakeResponse.json(
+              400,
+              _erro('REQUISICAO_INVALIDA', 'Arquivo ainda não liberado.'),
+            ),
+            FakeResponse.json(503, _erro('MANUTENCAO', 'Voltamos às 10h.')),
+          ],
+          'GET aluno/foto': [
+            FakeResponse.json(
+              400,
+              _erro('REQUISICAO_INVALIDA', 'Foto indisponível.'),
+            ),
+          ],
+        });
+        final e1 = await _falha(a.repo.baixarArquivo(9001));
+        expect(e1.code, AppErrorCode.requisicaoInvalida);
+        expect(e1.message, 'Arquivo ainda não liberado.');
+        final e2 = await _falha(a.repo.baixarArquivo(9001));
+        expect(e2.code, AppErrorCode.manutencao);
+        expect(e2.message, 'Voltamos às 10h.');
+        final e3 = await _falha(a.repo.foto());
+        expect(e3.message, 'Foto indisponível.');
+      },
+    );
+
     test('offline lança offline', () async {
       final a = await _criar({
         'GET aluno/solicitacoes/9001/arquivo': [
@@ -673,7 +728,7 @@ void main() {
         liberar.complete();
 
         final e = await resultado;
-        expect(e.code, AppErrorCode.sessaoInvalida);
+        expect(e.code, AppErrorCode.cancelado);
         expect(
           File('${a.temp.path}/solicitacoes/solicitacao_9001.pdf').existsSync(),
           isFalse,
