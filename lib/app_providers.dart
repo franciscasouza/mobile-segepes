@@ -2,9 +2,17 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/config/env.dart';
+import 'data/api/aluno_api.dart';
 import 'data/api/auth_api.dart';
 import 'data/api/dio_factory.dart';
 import 'data/api/me_api.dart';
+import 'data/api/notificacoes_api.dart';
+import 'data/cache/app_database.dart';
+import 'data/cache/cache_store.dart';
+import 'data/cache/lazy_cache_store.dart';
+import 'data/repositories/aluno_repository.dart';
+import 'data/repositories/notificacoes_repository.dart';
+import 'data/repositories/solicitacao_arquivo_store.dart';
 import 'data/storage/device_info.dart';
 import 'data/storage/secure_store.dart';
 import 'data/storage/session_store.dart';
@@ -63,11 +71,68 @@ final meApiProvider = Provider<MeApi>(
   (ref) => MeApi(ref.read(authedDioProvider)),
 );
 
-/// Gancho: apaga o cache de leitura inteiro. Padrão: nada. A Task 8/9 liga
-/// ao `CacheStore.clear()`.
-final limparCachesProvider = Provider<Future<void> Function()>(
-  (ref) => () async {},
+/// Cache de leitura criptografado (Drift + SQLCipher), aberto só no primeiro
+/// uso e uma única vez. Se não abrir, as leituras seguem sem cache (nunca cai
+/// para banco sem criptografia). Testes sobrescrevem com `InMemoryCacheStore`.
+final cacheStoreProvider = Provider<CacheStore>((ref) {
+  final sessions = ref.read(sessionStoreProvider);
+  return LazyCacheStore(() async {
+    final chave = await sessions.chaveBancoLocal();
+    return DriftCacheStore(
+      AppDatabase(await abrirBancoCriptografado(chave: chave)),
+    );
+  });
+});
+
+/// PDFs baixados das solicitações (arquivo temporário privado).
+final solicitacaoArquivoStoreProvider = Provider<SolicitacaoArquivoStore>(
+  (ref) => SolicitacaoArquivoStore(),
 );
+
+final alunoApiProvider = Provider<AlunoApi>(
+  (ref) => AlunoApi(ref.read(authedDioProvider)),
+);
+
+final alunoRepositoryProvider = Provider<AlunoRepository>(
+  (ref) => AlunoRepository(
+    api: ref.read(alunoApiProvider),
+    cache: ref.read(cacheStoreProvider),
+    arquivos: ref.read(solicitacaoArquivoStoreProvider),
+  ),
+);
+
+final notificacoesApiProvider = Provider<NotificacoesApi>(
+  (ref) => NotificacoesApi(ref.read(authedDioProvider)),
+);
+
+final notificacoesRepositoryProvider = Provider<NotificacoesRepository>(
+  (ref) => NotificacoesRepository(ref.read(notificacoesApiProvider)),
+);
+
+/// Gancho (login, logout, troca de contexto): apaga o cache de leitura E os
+/// PDFs baixados. Os dois sempre são tentados; se algum falhar o primeiro
+/// erro sobe depois (o login falha fechado em vez de manter dado antigo).
+final limparCachesProvider = Provider<Future<void> Function()>((ref) {
+  final cache = ref.read(cacheStoreProvider);
+  final arquivos = ref.read(solicitacaoArquivoStoreProvider);
+  return () async {
+    Object? erro;
+    StackTrace? pilha;
+    try {
+      await cache.clear();
+    } on Object catch (e, s) {
+      erro = e;
+      pilha = s;
+    }
+    try {
+      await arquivos.limpar();
+    } on Object catch (e, s) {
+      erro ??= e;
+      pilha ??= s;
+    }
+    if (erro != null) Error.throwWithStackTrace(erro, pilha!);
+  };
+});
 
 /// Gancho chamado quando a sessão local termina (logout ou expiração).
 /// Padrão: nada.
