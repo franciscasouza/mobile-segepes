@@ -84,6 +84,9 @@ Iterable<String> _textos(WidgetTester tester, Finder dentro) => tester
 Finder _linha(int alunoDisciplinaId) =>
     find.byKey(ValueKey('disciplina-$alunoDisciplinaId'));
 
+/// Linha da grade sem registro (id 0), pela posição na lista de disciplinas.
+Finder _linhaDaGrade(int indice) => find.byKey(ValueKey('grade-$indice'));
+
 /// `0` isolado (não `40`, `10,0` etc.), com ou sem casas decimais.
 final _zeroIsolado = RegExp(r'(^|[^\d,.])0([.,]0+)?($|[^\d,.])');
 
@@ -169,7 +172,7 @@ void main() {
   ) async {
     await _abrir(tester, FakeAlunoRepository());
 
-    final linha = _linha(0);
+    final linha = _linhaDaGrade(3);
     expect(
       find.descendant(of: linha, matching: find.text('—')),
       findsOneWidget,
@@ -179,11 +182,66 @@ void main() {
     }
   });
 
+  testWidgets(
+    'várias linhas com alunoDisciplinaId 0 sobrevivem a uma atualização',
+    (tester) async {
+      // Tela alta: todas as linhas ficam visíveis (a lista é preguiçosa).
+      tester.view.physicalSize = const Size(800, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      // Normal no servidor: toda disciplina de módulo não iniciado vem com id 0.
+      Boletim comGrade(String sufixo) => _boletim((j) {
+        final disciplinas = (j['disciplinas'] as List<dynamic>)
+            .cast<Map<String, dynamic>>()
+            .where((d) => d['alunoDisciplinaId'] != 0)
+            .toList();
+        for (var i = 1; i <= 3; i++) {
+          disciplinas.add({
+            'alunoDisciplinaId': 0,
+            'nomeDisciplina': 'Grade Exemplo $i$sufixo',
+            'nomeModulo': 'Módulo II',
+            'cargaHoraria': 40,
+            'dispensado': false,
+            'situacao': 'Ainda nao cursada',
+            'notaFinal': null,
+            'notaRecuperacao': null,
+            'notaFinalComRecuperacao': null,
+            'etapas': null,
+          });
+        }
+        j['disciplinas'] = disciplinas;
+      });
+
+      var versao = '';
+      final repo = FakeAlunoRepository(
+        aoBuscarBoletim: (_) async => carregado(comGrade(versao)),
+      );
+      final container = await _abrir(tester, repo);
+      for (var i = 1; i <= 3; i++) {
+        expect(find.text('Grade Exemplo $i'), findsOneWidget);
+      }
+
+      // Atualização (pull-to-refresh invalida os providers): a árvore é
+      // mantida e reconstruída com os dados novos.
+      versao = ' (atualizada)';
+      container.invalidate(boletimProvider);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      for (var i = 1; i <= 3; i++) {
+        expect(find.text('Grade Exemplo $i (atualizada)'), findsOneWidget);
+      }
+      // As linhas reais seguem ali.
+      expect(_linha(5001), findsOneWidget);
+      expect(_linha(5003), findsOneWidget);
+    },
+  );
+
   testWidgets('linha com alunoDisciplinaId 0 não é tocável', (tester) async {
     await _abrir(tester, FakeAlunoRepository());
 
     final tile = find.descendant(
-      of: _linha(0),
+      of: _linhaDaGrade(3),
       matching: find.byType(ListTile),
     );
     expect(tester.widget<ListTile>(tile).onTap, isNull);

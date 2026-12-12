@@ -82,9 +82,16 @@ class _BoletimLista extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 16),
       children: [
         _Resumo(boletim),
-        for (final d in boletim.disciplinas)
+        for (final (indice, d) in boletim.disciplinas.indexed)
           _DisciplinaTile(
-            key: ValueKey('disciplina-${d.alunoDisciplinaId}'),
+            // Linhas da grade sem registro do aluno vêm TODAS com id 0 (é o
+            // normal): chave repetida quebraria a lista ao reconstruir. A
+            // posição é única; as demais usam o id.
+            key: ValueKey(
+              d.alunoDisciplinaId > 0
+                  ? 'disciplina-${d.alunoDisciplinaId}'
+                  : 'grade-$indice',
+            ),
             d,
           ),
       ],
