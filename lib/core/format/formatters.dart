@@ -47,13 +47,17 @@ String diaDaSemana(int n) => n >= 0 && n < _dias.length ? _dias[n] : _semValor;
 
 /// Lê texto ISO-8601 com deslocamento (`-03:00`, `+00:00`, `Z`) e devolve o
 /// instante em UTC. Use `.toLocal()` (ou [formatarDataHora]) ao exibir.
+/// Texto **sem** deslocamento não é UTC: `DateTime.parse` o devolve como
+/// horário local do aparelho (campos como vieram). Para o campo sem fuso de
+/// `notificacoes.data`, use [parseHorarioDeParede].
 DateTime parseInstante(String s) => DateTime.parse(s);
 
 /// Lê horário do servidor **sem fuso** (`notificacoes.data`) como horário de
 /// parede: os campos de hora ficam como vieram, sem conversão. Se por engano
 /// vier com deslocamento, ele é descartado em vez de convertido.
 DateTime parseHorarioDeParede(String s) {
-  final t = s.indexOf('T');
+  // Separador de data e hora: `T` (ISO) ou espaço.
+  final t = s.indexOf(RegExp('[T ]'));
   if (t < 0) return DateTime.parse(s);
   final sufixo = RegExp(r'(Z|[+-]\d{2}(:?\d{2})?)$');
   final hora = s.substring(t + 1).replaceFirst(sufixo, '');

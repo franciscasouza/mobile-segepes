@@ -121,9 +121,23 @@ void main() {
 
     test('fração de 7 dígitos do .NET é aceita', () {
       final d = parseInstante('2026-12-12T10:20:00.1234567-03:00');
-      expect(d.isAtSameMomentAs(DateTime.utc(2026, 12, 12, 13, 20, 0, 123, 456)),
-          isTrue);
+      expect(
+        d.isAtSameMomentAs(DateTime.utc(2026, 12, 12, 13, 20, 0, 123, 456)),
+        isTrue,
+      );
     });
+  });
+
+  group('parseInstante sem offset', () {
+    test(
+      'texto sem deslocamento vira DateTime local (não UTC), campos intactos',
+      () {
+        final d = parseInstante('2026-12-12T10:20:00');
+        expect(d.isUtc, isFalse);
+        expect(d.hour, 10);
+        expect(d.minute, 20);
+      },
+    );
   });
 
   group('parseHorarioDeParede', () {
@@ -144,6 +158,13 @@ void main() {
       expect(parseHorarioDeParede('2026-12-05T14:02:00Z').hour, 14);
       expect(parseHorarioDeParede('2026-12-05T14:02:00-03:00').hour, 14);
       expect(parseHorarioDeParede('2026-12-05T14:02:00+0530').hour, 14);
+    });
+
+    test('separador com espaço e offset também não converte', () {
+      expect(parseHorarioDeParede('2026-12-05 14:02:00Z').hour, 14);
+      expect(parseHorarioDeParede('2026-12-05 14:02:00-03:00').hour, 14);
+      expect(parseHorarioDeParede('2026-12-05 14:02:00').hour, 14);
+      expect(parseHorarioDeParede('2026-12-05 14:02:00Z').isUtc, isFalse);
     });
 
     test('só data também funciona', () {
