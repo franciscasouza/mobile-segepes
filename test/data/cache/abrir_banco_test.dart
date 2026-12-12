@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -10,8 +11,15 @@ import 'package:sqlite3/sqlite3.dart' as sql;
 // Estes testes rodam contra o SQLCipher que o build hook de package:sqlite3
 // empacota (pubspec: hooks.user_defines.sqlite3.source = sqlcipher), não contra
 // o SQLite do sistema. Só a abertura real no aparelho (Task 18) fica de fora.
-const _chaveA = 'chave-de-teste-A-0000000000000000000000000000';
-const _chaveB = 'chave-de-teste-B-1111111111111111111111111111';
+// A chave do app é base64 de 32 bytes aleatórios; o banco usa a forma crua
+// `x'<64 hex>'` (sem PBKDF2).
+final _chaveA = base64Encode(List<int>.generate(32, (i) => i));
+final _chaveB = base64Encode(List<int>.generate(32, (i) => 255 - i));
+
+String _hex(String chaveBase64) =>
+    base64Decode(chaveBase64)
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join();
 
 void main() {
   late Directory tmp;
@@ -107,28 +115,101 @@ void main() {
     expect((await lerEFechar(_chaveA, 'k'))?.json, 'v');
   });
 
-  test('chave com aspas simples funciona', () async {
-    const chave = "a'b''c";
-    await gravarEFechar(chave, 'k', 'v1');
-    expect((await lerEFechar(chave, 'k'))?.json, 'v1');
-  });
+  test(
+    'a chave é aplicada na forma crua x\'<hex>\' (e não como senha)',
+    () async {
+      await gravarEFechar(_chaveA, 'k', 'v1');
 
-  test('chave vazia é recusada sem tocar no arquivo', () async {
-    await gravarEFechar(_chaveA, 'k', 'v1');
-    await expectLater(
-      abrirBancoEm(arquivo, chave: ''),
-      throwsA(isA<ArgumentError>()),
-    );
-    expect((await lerEFechar(_chaveA, 'k'))?.json, 'v1');
-  });
+      final cru = sql.sqlite3.open(arquivo.path)
+        ..execute('pragma key = "x\'${_hex(_chaveA)}\'";');
+      expect(cru.select('select count(*) from sqlite_master;'), isNotEmpty);
+      cru.close();
 
-  test('a mensagem do erro de chave vazia não revela a chave', () async {
-    try {
-      await abrirBancoEm(arquivo, chave: '');
-      fail('deveria lançar');
-    } on ArgumentError catch (e) {
-      expect(e.toString(), isNot(contains(_chaveA)));
+      // Como senha (texto base64), com derivação PBKDF2, o arquivo não abre.
+      final senha = sql.sqlite3.open(arquivo.path)
+        ..execute("pragma key = '$_chaveA';");
+      expect(
+        () => senha.select('select count(*) from sqlite_master;'),
+        throwsA(isA<sql.SqliteException>()),
+      );
+      senha.close();
+    },
+  );
+
+  test(
+    'chave diferente na forma crua recria; a original deixa de abrir',
+    () async {
+      await gravarEFechar(_chaveA, 'k', 'v1');
+      expect(await lerEFechar(_chaveB, 'k'), isNull);
+      // O arquivo agora é da chave B: com a A, recria de novo.
+      expect(await lerEFechar(_chaveA, 'k'), isNull);
+    },
+  );
+
+  group('chave inválida é recusada sem tocar no arquivo e sem eco', () {
+    final invalidas = <String, String>{
+      'vazia': '',
+      'não é base64': 'isto nao e base64 !!! com aspas \' e espacos',
+      '16 bytes': base64Encode(List<int>.filled(16, 9)),
+      '33 bytes': base64Encode(List<int>.filled(33, 9)),
+    };
+    for (final e in invalidas.entries) {
+      test(e.key, () async {
+        await gravarEFechar(_chaveA, 'k', 'v1');
+        Object? erro;
+        try {
+          await abrirBancoEm(arquivo, chave: e.value);
+        } on Object catch (ex) {
+          erro = ex;
+        }
+        expect(erro, isA<ArgumentError>());
+        if (e.value.isNotEmpty) {
+          expect(erro.toString(), isNot(contains(e.value)));
+        }
+        expect((await lerEFechar(_chaveA, 'k'))?.json, 'v1');
+      });
     }
+  });
+
+  test(
+    'erro transitório (BUSY) NÃO apaga o banco: relança e mantém os dados',
+    () async {
+      await gravarEFechar(_chaveA, 'k', 'v1');
+
+      // Outra conexão segura o lock exclusivo: a sondagem recebe SQLITE_BUSY.
+      final outra = sql.sqlite3.open(arquivo.path)
+        ..execute('pragma key = "x\'${_hex(_chaveA)}\'";')
+        ..execute('begin exclusive;');
+      Object? erro;
+      try {
+        await abrirBancoEm(arquivo, chave: _chaveA);
+      } on Object catch (ex) {
+        erro = ex;
+      } finally {
+        outra
+          ..execute('rollback;')
+          ..close();
+      }
+
+      expect(erro, isA<sql.SqliteException>());
+      expect((erro! as sql.SqliteException).resultCode, 5);
+      expect(arquivo.existsSync(), isTrue);
+      expect((await lerEFechar(_chaveA, 'k'))?.json, 'v1');
+    },
+  );
+
+  group('deveRecriar (só banco ilegível é recriado)', () {
+    test('NOTADB (26) e CORRUPT (11) recriam', () {
+      expect(deveRecriar(26), isTrue);
+      expect(deveRecriar(11), isTrue);
+    });
+
+    test('qualquer outro código primário não recria', () {
+      for (var codigo = 0; codigo <= 100; codigo++) {
+        if (codigo == 26 || codigo == 11) continue;
+        expect(deveRecriar(codigo), isFalse, reason: 'código $codigo');
+      }
+    });
   });
 }
 

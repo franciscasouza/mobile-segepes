@@ -52,7 +52,9 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   drift: ^2.36.0
-  sqlite3: ^3.9.3
+  # Versao exata: define o binario nativo do SQLCipher (ver hooks abaixo); um
+  # `pub upgrade` nao pode troca-lo em silencio.
+  sqlite3: 3.9.3
 
 dev_dependencies:
   flutter_test:

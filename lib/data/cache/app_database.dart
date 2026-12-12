@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart' as sql;
@@ -38,56 +40,71 @@ const _nomeArquivo = 'segepes_cache.db';
 
 /// Abre o banco criptografado (SQLCipher) no diretório de suporte do app.
 ///
-/// A chave é a guardada no armazenamento seguro (32 bytes aleatórios). Se o
-/// arquivo existir mas a chave não abri-lo (chave perdida, arquivo corrompido),
-/// o arquivo é apagado e o banco é recriado: é só cache, o servidor tem tudo.
-/// A chave nunca é registrada em log.
+/// [chave] é a guardada no armazenamento seguro: base64 de 32 bytes
+/// aleatórios. Se o arquivo existir mas não abrir com ela (chave perdida,
+/// arquivo ilegível), é apagado e o banco é recriado: é só cache, o servidor
+/// tem tudo. Erros transitórios (arquivo ocupado, disco, memória) NÃO apagam
+/// nada. A chave nunca é registrada em log.
 Future<QueryExecutor> abrirBancoCriptografado({required String chave}) async {
   final dir = await getApplicationSupportDirectory();
   return abrirBancoEm(File(p.join(dir.path, _nomeArquivo)), chave: chave);
 }
 
 /// Parte testável de [abrirBancoCriptografado]: abre [arquivo] com [chave] ou,
-/// se não abrir, apaga e recria.
+/// se o arquivo for ilegível com ela, apaga e recria.
 ///
-/// [exigirSqlcipher] (padrão `true`) faz a abertura falhar se a biblioteca
-/// nativa não for SQLCipher (`pragma cipher_version` vazio); sem isso o SQLite
-/// comum ignoraria a chave e gravaria o cache em claro. Só os testes de host
-/// (SQLite comum) passam `false`. Essa falha NÃO apaga o arquivo.
+/// A abertura sempre exige SQLCipher (`pragma cipher_version` não vazio): com
+/// o SQLite comum a chave seria ignorada e o cache gravado em claro. Essa
+/// falha não apaga o arquivo.
+@visibleForTesting
 Future<QueryExecutor> abrirBancoEm(
   File arquivo, {
   required String chave,
-  bool exigirSqlcipher = true,
 }) async {
-  if (chave.isEmpty) {
-    throw ArgumentError.value(
-      '<oculta>',
-      'chave',
-      'A chave não pode ser vazia',
-    );
-  }
+  final chaveHex = _chaveParaHex(chave);
   await arquivo.parent.create(recursive: true);
 
-  if (arquivo.existsSync() &&
-      !_chaveAbreArquivo(arquivo.path, chave, exigirSqlcipher)) {
+  if (arquivo.existsSync() && !_chaveAbreArquivo(arquivo.path, chaveHex)) {
     await _apagarBanco(arquivo);
   }
 
   return NativeDatabase.createInBackground(
     arquivo,
-    setup: _configurador(chave, exigirSqlcipher),
+    setup: _configurador(chaveHex),
   );
+}
+
+/// Só estes erros do SQLite significam "o arquivo não é legível com esta
+/// chave": `SQLITE_NOTADB` (26: chave errada ou banco em claro) e
+/// `SQLITE_CORRUPT` (11). Qualquer outro (BUSY, LOCKED, IOERR, FULL, NOMEM,
+/// CANTOPEN...) é transitório ou de ambiente e não justifica apagar o cache.
+@visibleForTesting
+bool deveRecriar(int resultCode) => resultCode == 26 || resultCode == 11;
+
+/// Base64 de 32 bytes -> 64 caracteres hexadecimais. A mensagem de erro não
+/// inclui a chave.
+String _chaveParaHex(String chaveBase64) {
+  final List<int> bytes;
+  try {
+    bytes = base64Decode(chaveBase64);
+  } on FormatException {
+    throw ArgumentError('A chave do banco local deve ser base64 de 32 bytes.');
+  }
+  if (bytes.length != 32) {
+    throw ArgumentError('A chave do banco local deve ser base64 de 32 bytes.');
+  }
+  return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 }
 
 /// Closure criada em escopo mínimo: é enviada ao isolate do banco e só pode
 /// capturar valores simples.
-void Function(sql.Database) _configurador(String chave, bool exigirSqlcipher) {
-  return (db) => _prepararConexao(db, chave, exigirSqlcipher);
+void Function(sql.Database) _configurador(String chaveHex) {
+  return (db) => _prepararConexao(db, chaveHex);
 }
 
-void _prepararConexao(sql.Database db, String chave, bool exigirSqlcipher) {
-  if (exigirSqlcipher) _exigirSqlcipher(db);
-  _aplicarChave(db, chave);
+void _prepararConexao(sql.Database db, String chaveHex) {
+  _exigirSqlcipher(db);
+  _aplicarChave(db, chaveHex);
 }
 
 void _exigirSqlcipher(sql.Database db) {
@@ -97,33 +114,35 @@ void _exigirSqlcipher(sql.Database db) {
   }
 }
 
-/// `PRAGMA key` não aceita parâmetros: a chave vai no texto do comando. A
-/// exceção do SQLite carrega o comando, então é trocada por uma sem a chave.
-void _aplicarChave(sql.Database db, String chave) {
-  final literal = "'${chave.replaceAll("'", "''")}'";
+/// Forma crua do SQLCipher (`x'<64 hex>'`): usa os 32 bytes direto como chave,
+/// sem PBKDF2. `PRAGMA key` não aceita parâmetros; a exceção do SQLite carrega
+/// o comando, então é trocada por uma sem a chave.
+void _aplicarChave(sql.Database db, String chaveHex) {
   try {
-    db.execute('pragma key = $literal;');
+    db.execute('pragma key = "x\'$chaveHex\'";');
   } on sql.SqliteException {
     throw StateError('Falha ao aplicar a chave do banco local.');
   }
 }
 
-/// `true` se [caminho] abre com [chave] (leitura de `sqlite_master`). Com a
-/// chave errada ou arquivo corrompido o SQLite falha com "file is not a
-/// database"; só [sql.SqliteException] conta como "não abre".
-bool _chaveAbreArquivo(String caminho, String chave, bool exigirSqlcipher) {
+/// `true` se [caminho] abre com a chave (leitura de `sqlite_master`); `false`
+/// só quando o SQLite diz que o arquivo é ilegível ([deveRecriar]). Qualquer
+/// outro erro é relançado e o arquivo fica como está.
+bool _chaveAbreArquivo(String caminho, String chaveHex) {
   final sql.Database db;
   try {
     db = sql.sqlite3.open(caminho);
-  } on sql.SqliteException {
-    return false;
+  } on sql.SqliteException catch (e) {
+    if (deveRecriar(e.resultCode)) return false;
+    rethrow;
   }
   try {
-    _prepararConexao(db, chave, exigirSqlcipher);
+    _prepararConexao(db, chaveHex);
     db.select('select count(*) from sqlite_master;');
     return true;
-  } on sql.SqliteException {
-    return false;
+  } on sql.SqliteException catch (e) {
+    if (deveRecriar(e.resultCode)) return false;
+    rethrow;
   } finally {
     db.close();
   }

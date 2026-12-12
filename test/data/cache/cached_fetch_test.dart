@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:segepes_app/core/errors/app_exception.dart';
+import 'package:segepes_app/data/cache/app_database.dart';
 import 'package:segepes_app/data/cache/cache_store.dart';
 import 'package:segepes_app/data/cache/cached_fetch.dart';
 
@@ -238,6 +241,28 @@ void main() {
       );
     });
 
+    test(
+      'parse lançando qualquer erro não substitui a AppException original',
+      () async {
+        await semearCache();
+        await expectLater(
+          cachedFetch<Object?>(
+            cache: cache,
+            key: 'chave',
+            fetch: () async => throw _erro(AppErrorCode.offline),
+            parse: (_) => throw RangeError('inesperado'),
+          ),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              AppErrorCode.offline,
+            ),
+          ),
+        );
+      },
+    );
+
     test('parse lançando TypeError é tratado como sem entrada', () async {
       await cache.write('chave', jsonEncode(<Object?>['nao', 'e', 'mapa']));
       await expectLater(
@@ -290,6 +315,107 @@ void main() {
         expect(await cache.read('chave'), isNull);
       },
     );
+  });
+
+  group('clear durante o fetch (geração do cache)', () {
+    test(
+      'clear com fetch pendente: nada é gravado e o dado é devolvido',
+      () async {
+        final resposta = Completer<Object?>();
+        final futuro = cachedFetch<Map<String, Object?>>(
+          cache: cache,
+          key: 'chave',
+          fetch: () => resposta.future,
+          parse: _parseMapa,
+          agora: () => agoraFixo,
+        );
+
+        await cache.clear(); // logout / troca de contexto no meio da requisição
+        resposta.complete(<String, Object?>{'valor': 'da sessao anterior'});
+
+        final r = await futuro;
+        expect(r.data, {'valor': 'da sessao anterior'});
+        expect(r.antigo, isFalse);
+        expect(await cache.read('chave'), isNull);
+      },
+    );
+
+    test('clear ANTES de o fetch começar: grava normalmente', () async {
+      await cache.clear();
+      await cachedFetch<Object?>(
+        cache: cache,
+        key: 'chave',
+        fetch: () async => <String, Object?>{'valor': 'novo'},
+        parse: _identidade,
+        agora: () => agoraFixo,
+      );
+      expect(await cache.read('chave'), isNotNull);
+    });
+
+    test(
+      'clear depois de o fetch terminar não impede a gravação anterior',
+      () async {
+        await cachedFetch<Object?>(
+          cache: cache,
+          key: 'chave',
+          fetch: () async => <String, Object?>{'valor': 'novo'},
+          parse: _identidade,
+        );
+        expect(await cache.read('chave'), isNotNull);
+        await cache.clear();
+        expect(await cache.read('chave'), isNull);
+      },
+    );
+
+    test('vários clears durante o fetch também impedem a gravação', () async {
+      final resposta = Completer<Object?>();
+      final futuro = cachedFetch<Object?>(
+        cache: cache,
+        key: 'chave',
+        fetch: () => resposta.future,
+        parse: _identidade,
+      );
+      await cache.clear();
+      await cache.clear();
+      resposta.complete(<String, Object?>{'a': 1});
+      await futuro;
+      expect(await cache.read('chave'), isNull);
+    });
+
+    test(
+      'fetch que falha com clear no meio não serve cache de antes',
+      () async {
+        await semearCache();
+        final resposta = Completer<Object?>();
+        final futuro = cachedFetch<Object?>(
+          cache: cache,
+          key: 'chave',
+          fetch: () => resposta.future,
+          parse: _identidade,
+        );
+        await cache.clear();
+        resposta.completeError(_erro(AppErrorCode.offline));
+        await expectLater(futuro, throwsA(isA<AppException>()));
+      },
+    );
+
+    test('o mesmo vale com o DriftCacheStore', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final drift = DriftCacheStore(db);
+      final resposta = Completer<Object?>();
+      final futuro = cachedFetch<Object?>(
+        cache: drift,
+        key: 'chave',
+        fetch: () => resposta.future,
+        parse: _identidade,
+      );
+      final limpeza = drift.clear();
+      resposta.complete(<String, Object?>{'a': 1});
+      await futuro;
+      await limpeza;
+      expect(await drift.read('chave'), isNull);
+    });
   });
 
   group('clear', () {

@@ -30,6 +30,10 @@ Future<Loaded<T>> cachedFetch<T>({
   required T Function(Object? json) parse,
   DateTime Function() agora = DateTime.now,
 }) async {
+  // Se o cache for apagado enquanto a resposta vem (logout/troca de contexto),
+  // o dado ainda é devolvido a quem pediu, mas não é gravado: não ressuscita
+  // dados da sessão anterior.
+  final geracao = cache.geracao;
   final Object? data;
   try {
     data = await fetch();
@@ -42,10 +46,12 @@ Future<Loaded<T>> cachedFetch<T>({
 
   final valor = parse(data);
   final instante = agora();
-  try {
-    await cache.write(key, jsonEncode(data), fetchedAt: instante);
-  } on Object {
-    // Falha ao gravar o cache não pode derrubar um dado que acabou de chegar.
+  if (cache.geracao == geracao) {
+    try {
+      await cache.write(key, jsonEncode(data), fetchedAt: instante);
+    } on Object {
+      // Falha ao gravar o cache não pode derrubar um dado que acabou de chegar.
+    }
   }
   return Loaded<T>(data: valor, fetchedAt: instante, antigo: false);
 }
@@ -68,9 +74,9 @@ Future<Loaded<T>?> _lerDoCache<T>(
       fetchedAt: entrada.fetchedAt,
       antigo: true,
     );
-  } on FormatException {
-    return null;
-  } on TypeError {
+  } on Object {
+    // Entrada corrompida ou de formato antigo: conta como ausente, e o erro
+    // original da rede é o que sobe.
     return null;
   }
 }

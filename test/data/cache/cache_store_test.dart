@@ -79,7 +79,40 @@ void main() {
     expect(await db.select(db.cacheEntries).get(), isEmpty);
   });
 
+  group('geracao', () {
+    test(
+      'cada pedido de clear incrementa a geração (inclusive os que juntam)',
+      () async {
+        final g0 = store.geracao;
+        final a = store.clear();
+        expect(store.geracao, g0 + 1);
+        final b = store.clear();
+        expect(store.geracao, g0 + 2);
+        await Future.wait([a, b]);
+        expect(store.geracao, g0 + 2);
+      },
+    );
+
+    test('write e read não alteram a geração', () async {
+      final g0 = store.geracao;
+      await store.write('a', '1');
+      await store.read('a');
+      expect(store.geracao, g0);
+    });
+
+    test('InMemoryCacheStore: clear incrementa a geração', () async {
+      final m = InMemoryCacheStore();
+      final g0 = m.geracao;
+      await m.clear();
+      expect(m.geracao, g0 + 1);
+    });
+  });
+
   group('clear concorrente', () {
+    // Discriminante contra um clear ingênuo (que junta toda chamada ao clear
+    // em andamento): "um clear chamado depois de uma escrita remove essa
+    // escrita". Os testes de 2 e 10 clears simultâneos passam mesmo com a
+    // versão ingênua; servem só para garantir que nada lança.
     test('duas chamadas simultâneas não lançam e esvaziam o cache', () async {
       await store.write('a', '1');
       await store.write('b', '2');

@@ -15,6 +15,11 @@ abstract class CacheStore {
   Future<CacheEntry?> read(String key);
   Future<void> write(String key, String json, {DateTime? fetchedAt});
   Future<void> clear();
+
+  /// Contador incrementado por TODO pedido de [clear]. Quem grava depois de
+  /// uma espera (rede) captura o valor antes e não grava se ele mudou: o
+  /// cache foi apagado (logout, troca de contexto) enquanto a resposta vinha.
+  int get geracao;
 }
 
 class DriftCacheStore implements CacheStore {
@@ -24,6 +29,10 @@ class DriftCacheStore implements CacheStore {
 
   /// Relógio injetável (testes).
   final DateTime Function() agora;
+
+  @override
+  int get geracao => _geracao;
+  int _geracao = 0;
 
   // `clear()` pode ser chamado duas vezes ao mesmo tempo (logout). Executa um
   // por vez; chamadas que chegam durante um clear em andamento esperam UM
@@ -56,6 +65,7 @@ class DriftCacheStore implements CacheStore {
 
   @override
   Future<void> clear() {
+    _geracao++;
     final seguinte = _seguinte;
     if (seguinte != null) return seguinte;
 
@@ -97,5 +107,12 @@ class InMemoryCacheStore implements CacheStore {
   }
 
   @override
-  Future<void> clear() async => _entradas.clear();
+  int get geracao => _geracao;
+  int _geracao = 0;
+
+  @override
+  Future<void> clear() async {
+    _geracao++;
+    _entradas.clear();
+  }
 }
