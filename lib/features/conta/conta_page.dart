@@ -1,0 +1,436 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app_providers.dart';
+import '../../core/errors/app_exception.dart';
+import '../../core/format/formatters.dart';
+import '../../core/ui/error_view.dart';
+import '../../core/ui/loading_view.dart';
+import '../../data/models/dispositivo.dart';
+import '../../data/models/sessao.dart';
+import '../aluno/solicitacoes/solicitacoes_page.dart' show comoAppException;
+import '../auth/auth_controller.dart';
+import '../notificacoes/notificacoes_providers.dart' show rotaDestinoBoletim;
+import 'conta_providers.dart';
+
+/// Rótulo em pt-BR de um tipo de push. Um tipo que o app não conhece aparece
+/// com o texto que o servidor mandou, em vez de sumir.
+String rotuloDoTipoDePush(String tipo) => switch (tipo) {
+  'SolicitacaoAtualizada' => 'Atualização de solicitações',
+  'NotaLancada' => 'Nota lançada',
+  'AvisoInstitucional' => 'Avisos da instituição',
+  _ => tipo,
+};
+
+/// Conta: pessoa, contexto, aparelhos, preferências de push e "Sair". Tela
+/// cheia, FORA da casca das abas: tem o próprio `Scaffold` e `AppBar`, com
+/// botão de voltar.
+///
+/// Nada de navegação manual depois de trocar de contexto ou sair: o
+/// roteador reage ao `AuthState`.
+class ContaPage extends ConsumerStatefulWidget {
+  const ContaPage({super.key});
+
+  @override
+  ConsumerState<ContaPage> createState() => _ContaPageState();
+}
+
+class _ContaPageState extends ConsumerState<ContaPage> {
+  bool _trocando = false;
+  bool _saindo = false;
+
+  /// Ids com revogação em andamento.
+  final Set<int> _revogando = <int>{};
+
+  void _voltar() {
+    final router = GoRouter.of(context);
+    if (router.canPop()) {
+      router.pop();
+    } else {
+      router.go(rotaDestinoBoletim);
+    }
+  }
+
+  /// Mostra [erro] uma vez, sem bloquear nada. Erros silenciosos (sessão
+  /// inválida, cancelado) não viram aviso: o roteador cuida deles.
+  void _avisar(ScaffoldMessengerState messenger, AppException erro) {
+    if (erro.erroSilencioso) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(mensagemDeErro(erro))));
+  }
+
+  Future<void> _atualizar() async {
+    ref
+      ..invalidate(meProvider)
+      ..invalidate(dispositivosProvider)
+      ..invalidate(preferenciasProvider);
+    try {
+      await Future.wait([
+        ref.read(meProvider.future),
+        ref.read(dispositivosProvider.future),
+        ref.read(preferenciasProvider.future),
+      ]);
+    } on Object {
+      // Cada erro aparece na própria seção.
+    }
+  }
+
+  Future<void> _trocarContexto(ContextoApp contexto) async {
+    if (_trocando || _saindo) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _trocando = true);
+    try {
+      await ref.read(authControllerProvider.notifier).trocarContexto(contexto);
+    } on Object catch (e) {
+      final erro = comoAppException(e);
+      if (!mounted) return;
+      // Se a sessão terminou (caminho fechado do controlador), o AuthState
+      // já leva a mensagem para o login e o roteador está navegando: um
+      // aviso aqui seria uma segunda mensagem, contraditória.
+      if (!erro.erroSilencioso &&
+          ref.read(authControllerProvider) is Autenticado) {
+        _avisar(messenger, erro);
+        if (erro.code == AppErrorCode.perfilNaoDisponivel) {
+          ref.invalidate(meProvider);
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _trocando = false);
+    }
+  }
+
+  Future<bool> _confirmar({
+    required String titulo,
+    required String texto,
+    required String acao,
+  }) async {
+    final resposta = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(titulo),
+        content: Text(texto),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(acao),
+          ),
+        ],
+      ),
+    );
+    return resposta == true && mounted;
+  }
+
+  Future<void> _revogar(Dispositivo d, int indice) async {
+    // O próprio aparelho não se revoga aqui: o caminho dele é "Sair".
+    if (d.ehEsteDispositivo || _revogando.contains(d.id)) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final nome = (d.modelo ?? '').trim().isEmpty ? d.plataforma : d.modelo!;
+    final ok = await _confirmar(
+      titulo: 'Revogar acesso?',
+      texto:
+          'O aparelho $nome será desconectado e precisará entrar '
+          'novamente.',
+      acao: 'Revogar',
+    );
+    if (!ok || !_revogando.add(d.id)) return;
+    setState(() {});
+    try {
+      await ref.read(notificacoesRepositoryProvider).revogarDispositivo(d.id);
+      if (mounted) ref.invalidate(dispositivosProvider);
+    } on Object catch (e) {
+      final erro = comoAppException(e);
+      if (!mounted) return;
+      if (erro.code == AppErrorCode.naoEncontrado) {
+        // Já não existe: só atualiza a lista.
+        ref.invalidate(dispositivosProvider);
+      } else {
+        _avisar(messenger, erro);
+      }
+    } finally {
+      _revogando.remove(d.id);
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _alternar(String tipo, bool ativo) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(preferenciasProvider.notifier).definir(tipo, ativo);
+    } on Object catch (e) {
+      if (mounted) _avisar(messenger, comoAppException(e));
+    }
+  }
+
+  Future<void> _sair() async {
+    if (_saindo) return;
+    final ok = await _confirmar(
+      titulo: 'Sair?',
+      texto: 'Você precisará entrar novamente neste aparelho.',
+      acao: 'Sair',
+    );
+    if (!ok) return;
+    setState(() => _saindo = true);
+    try {
+      await ref.read(authControllerProvider.notifier).sair();
+    } finally {
+      if (mounted) setState(() => _saindo = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = ref.watch(meProvider);
+    final dispositivos = ref.watch(dispositivosProvider);
+    final preferencias = ref.watch(preferenciasProvider);
+    final versao = ref.watch(versaoAppProvider).value;
+    final tema = Theme.of(context);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Conta'),
+        leading: IconButton(
+          tooltip: 'Voltar',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: _voltar,
+        ),
+      ),
+      body: RefreshIndicator(
+        onRefresh: _atualizar,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            _secao<MeApp>(
+              me,
+              () => ref.invalidate(meProvider),
+              (m) => _Pessoa(me: m),
+            ),
+            ..._contextos(me, tema),
+            _Titulo('Aparelhos conectados', tema),
+            _secao<List<Dispositivo>>(
+              dispositivos,
+              () => ref.invalidate(dispositivosProvider),
+              _aparelhos,
+            ),
+            _Titulo('Notificações push', tema),
+            _secao<PreferenciasEstado>(
+              preferencias,
+              () => ref.invalidate(preferenciasProvider),
+              _preferencias,
+            ),
+            const Divider(),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: FilledButton(
+                onPressed: _saindo ? null : _sair,
+                child: const Text('Sair'),
+              ),
+            ),
+            if (versao != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Center(
+                  child: Text(
+                    'Versão $versao',
+                    style: tema.textTheme.bodySmall,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Carregando, erro ou dado de uma seção. Uma recarga mantém o dado
+  /// anterior na tela; a primeira carga e a troca de sessão mostram o
+  /// carregando, para nunca exibir o dado de outra pessoa.
+  Widget _secao<T>(
+    AsyncValue<T> valor,
+    VoidCallback aoTentarDeNovo,
+    Widget Function(T) construir,
+  ) {
+    if (valor.isLoading) {
+      if (!valor.isRefreshing || !valor.hasValue) {
+        return const Padding(padding: EdgeInsets.all(24), child: LoadingView());
+      }
+    } else if (valor.hasError) {
+      return ErrorView(
+        comoAppException(valor.error!),
+        aoTentarDeNovo: aoTentarDeNovo,
+      );
+    }
+    final dado = valor.value;
+    if (dado == null) {
+      return const Padding(padding: EdgeInsets.all(24), child: LoadingView());
+    }
+    return construir(dado);
+  }
+
+  List<Widget> _contextos(AsyncValue<MeApp> me, ThemeData tema) {
+    if (me.isLoading && (!me.isRefreshing || !me.hasValue)) return const [];
+    final dado = me.hasError ? null : me.value;
+    if (dado == null) return const [];
+    // Um perfil que o app não conhece não tem como ser escolhido.
+    final lista = [
+      for (final c in dado.contextosDisponiveis)
+        if (c.perfil != PerfilApp.desconhecido) c,
+    ];
+    final indiceAtual = lista.indexOf(dado.contextoAtual);
+    final ocupado = _trocando || _saindo;
+    return [
+      _Titulo('Contexto', tema),
+      for (var i = 0; i < lista.length; i++)
+        ListTile(
+          // Posição, não id: o servidor pode repetir instituições.
+          key: ValueKey('contexto-$i'),
+          enabled: !ocupado,
+          selected: i == indiceAtual,
+          title: Text(lista[i].nomeInstituicao),
+          subtitle: Text(lista[i].perfil.rotulo),
+          trailing: i == indiceAtual
+              ? const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Atual'),
+                    SizedBox(width: 4),
+                    Icon(Icons.check),
+                  ],
+                )
+              : null,
+          onTap: ocupado || lista[i] == dado.contextoAtual
+              ? null
+              : () => _trocarContexto(lista[i]),
+        ),
+    ];
+  }
+
+  Widget _aparelhos(List<Dispositivo> lista) {
+    if (lista.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Text('Nenhum aparelho conectado.'),
+      );
+    }
+    final tema = Theme.of(context);
+    return Column(
+      children: [
+        for (var i = 0; i < lista.length; i++)
+          _linhaDoAparelho(lista[i], i, tema),
+      ],
+    );
+  }
+
+  Widget _linhaDoAparelho(Dispositivo d, int i, ThemeData tema) {
+    final esteAparelho = d.ehEsteDispositivo;
+    final modelo = (d.modelo ?? '').trim();
+    final detalhes = [
+      if (d.plataforma.isNotEmpty) d.plataforma,
+      if ((d.versaoApp ?? '').isNotEmpty) 'versão ${d.versaoApp}',
+    ].join(' · ');
+    final acesso = d.ultimoAcessoEm;
+    return ListTile(
+      // Posição, não id: dois aparelhos com o mesmo id não podem colidir.
+      key: ValueKey('dispositivo-$i'),
+      selected: esteAparelho,
+      selectedTileColor: tema.colorScheme.primaryContainer,
+      leading: Icon(
+        d.plataforma.toLowerCase() == 'ios'
+            ? Icons.phone_iphone
+            : Icons.phone_android,
+      ),
+      title: Text(
+        modelo.isNotEmpty
+            ? modelo
+            : (d.plataforma.isNotEmpty ? d.plataforma : 'Aparelho'),
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (esteAparelho)
+            Text(
+              'Este aparelho',
+              style: tema.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          if (detalhes.isNotEmpty) Text(detalhes),
+          if (acesso != null)
+            Text('Último acesso: ${formatarDataHora(acesso)}'),
+          if (esteAparelho)
+            const Text('Para desconectar este aparelho, use "Sair".'),
+        ],
+      ),
+      trailing: esteAparelho
+          ? null
+          : IconButton(
+              key: ValueKey('revogar-dispositivo-$i'),
+              tooltip: 'Revogar acesso',
+              icon: const Icon(Icons.phonelink_erase),
+              onPressed: _revogando.contains(d.id)
+                  ? null
+                  : () => _revogar(d, i),
+            ),
+    );
+  }
+
+  Widget _preferencias(PreferenciasEstado estado) {
+    if (estado.itens.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Text('Nenhuma preferência disponível.'),
+      );
+    }
+    return Column(
+      children: [
+        for (var i = 0; i < estado.itens.length; i++)
+          SwitchListTile(
+            key: ValueKey('preferencia-$i'),
+            title: Text(rotuloDoTipoDePush(estado.itens[i].tipo)),
+            value: estado.itens[i].ativo,
+            onChanged: estado.salvando.contains(estado.itens[i].tipo)
+                ? null
+                : (v) => _alternar(estado.itens[i].tipo, v),
+          ),
+      ],
+    );
+  }
+}
+
+class _Pessoa extends StatelessWidget {
+  const _Pessoa({required this.me});
+
+  final MeApp me;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: const Icon(Icons.account_circle, size: 40),
+    // Exatamente como o servidor mandou (o CPF já vem mascarado).
+    title: Text(me.nome),
+    subtitle: Text(me.cpfMascarado),
+  );
+}
+
+class _Titulo extends StatelessWidget {
+  const _Titulo(this.texto, this.tema);
+
+  final String texto;
+  final ThemeData tema;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+    child: Text(
+      texto,
+      style: tema.textTheme.titleSmall?.copyWith(
+        color: tema.colorScheme.primary,
+      ),
+    ),
+  );
+}

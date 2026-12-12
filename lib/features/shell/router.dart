@@ -17,9 +17,9 @@ import '../aluno/solicitacoes/solicitacao_detalhe_page.dart';
 import '../aluno/solicitacoes/solicitacoes_page.dart';
 import '../aluno/solicitacoes/solicitacoes_providers.dart'
     show rotaSolicitacoes;
+import '../conta/conta_page.dart';
 import '../notificacoes/notificacoes_page.dart';
 import 'aluno_shell.dart';
-import 'placeholders.dart';
 import 'professor_provisorio_page.dart';
 
 const rotaCarregando = '/carregando';
@@ -55,8 +55,7 @@ String? redirecionar(AuthState estado, String local) {
 final _raizKey = GlobalKey<NavigatorState>(debugLabel: 'raiz');
 
 /// Roteador do app. Reavalia o redirecionamento a cada mudança do
-/// `AuthState`. A página da Task 16 ainda é placeholder
-/// (`placeholders.dart`); a tarefa troca a sua aqui.
+/// `AuthState`.
 final routerProvider = Provider<GoRouter>((ref) {
   final mudou = ValueNotifier<int>(0);
   ref.listen(authControllerProvider, (_, _) => mudou.value++);
@@ -144,10 +143,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/notificacoes',
         builder: (_, _) => const NotificacoesPage(),
       ),
-      GoRoute(
-        path: '/conta',
-        builder: (_, _) => const PlaceholderPage('Conta'),
-      ),
+      GoRoute(path: '/conta', builder: (_, _) => const ContaPage()),
       GoRoute(
         path: rotaProfessor,
         builder: (_, _) => const ProfessorProvisorioPage(),

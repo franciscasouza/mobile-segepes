@@ -46,6 +46,10 @@ class FakeAuthController extends AuthController {
   AppException? erroNaTroca;
   AuthState? estadoNaFalhaDaTroca;
 
+  /// Se definido, `trocarContexto` e `sair` esperam por ele antes de
+  /// terminar (para testar o estado "em andamento").
+  Completer<void>? segurarAcao;
+
   /// Chamadas de `entrar` (CPF só com dígitos, como a tela envia).
   final List<({String cpf, String senha})> entrarChamadas = [];
 
@@ -107,12 +111,14 @@ class FakeAuthController extends AuthController {
   @override
   Future<void> sair() async {
     sairChamadas++;
+    await segurarAcao?.future;
     state = const NaoAutenticado();
   }
 
   @override
   Future<void> trocarContexto(ContextoApp contexto) async {
     contextosTrocados.add(contexto);
+    await segurarAcao?.future;
     final erro = erroNaTroca;
     if (erro != null) {
       final novo = estadoNaFalhaDaTroca;
