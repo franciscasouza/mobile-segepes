@@ -47,3 +47,9 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// Aplicado so quando o Firebase esta configurado (google-services.json local,
+// ignorado pelo git). Sem o arquivo, o build segue sem push.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}

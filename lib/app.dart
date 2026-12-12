@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'features/auth/auth_controller.dart';
 import 'features/shell/router.dart';
+import 'push/push_coordinator.dart';
 
 const _semente = Color(0xFF1B5E9E);
 
@@ -20,7 +21,8 @@ ThemeData temaEscuro() => ThemeData(
 );
 
 /// Raiz do app: tema Material 3, pt-BR e roteador. Dispara `restaurar()` uma
-/// vez depois do primeiro frame (nunca bloqueia o `runApp`).
+/// vez depois do primeiro frame (nunca bloqueia o `runApp`) e liga o push à
+/// sessão durante toda a vida do app.
 class SegepesApp extends ConsumerStatefulWidget {
   const SegepesApp({super.key});
 
@@ -34,6 +36,9 @@ class _SegepesAppState extends ConsumerState<SegepesApp> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // Antes de restaurar: o coordenador já escuta as mudanças de sessão
+      // (e o serviço de push, se for o caso, já está pronto).
+      ref.read(pushCoordinatorProvider);
       _restaurar();
     });
   }

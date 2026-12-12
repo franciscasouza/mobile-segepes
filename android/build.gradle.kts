@@ -1,3 +1,18 @@
+// Plugin do Google Services (FCM) no classpath SOMENTE se o arquivo de
+// configuracao existir (ele nunca e versionado). Sem ele o build funciona e o
+// app roda sem push (NoopPushService).
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        if (file("app/google-services.json").exists()) {
+            classpath("com.google.gms:google-services:4.4.2")
+        }
+    }
+}
+
 allprojects {
     repositories {
         google()
