@@ -1,0 +1,10 @@
+{
+  "nome": "Aluno Exemplo",
+  "matricula": "2026000123",
+  "nomeInstituicao": "Instituição Exemplo",
+  "curso": "Curso Técnico Exemplo",
+  "turma": "Turma Exemplo A",
+  "urlValidacao": "https://exemplo.invalid/carteirinha/validar/TOKEN-EXEMPLO",
+  "emitidaEm": "2026-03-02T09:00:00-03:00",
+  "expiraEm": "2026-12-31T23:59:59-03:00"
+}

@@ -1,0 +1,26 @@
+{
+  "id": 9001,
+  "protocolo": "20261201-9001",
+  "tipo": "DeclaracaoEspecial",
+  "status": "Pronto",
+  "descricao": "Declaração de matrícula para apresentar no estágio.",
+  "finalidade": "Estágio",
+  "resposta": "Documento disponível para download.",
+  "criadaEm": "2026-12-01T10:15:00-03:00",
+  "previstaPara": "2026-12-08T00:00:00-03:00",
+  "podeCancelar": false,
+  "podeEnviarMensagem": true,
+  "temArquivo": true,
+  "mensagens": [
+    {
+      "autor": "Secretaria",
+      "texto": "Pode retirar o documento no app.",
+      "em": "2026-12-05T14:02:00-03:00"
+    },
+    {
+      "autor": "Você",
+      "texto": "Obrigado!",
+      "em": "2026-12-05T14:30:00-03:00"
+    }
+  ]
+}

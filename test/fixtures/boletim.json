@@ -1,0 +1,83 @@
+{
+  "alunoTurmaId": 1201,
+  "nomeTurma": "Turma Exemplo A",
+  "anoLetivo": "2026",
+  "situacaoFinal": "Parcial",
+  "notaTotal": 143.5,
+  "frequenciaGeral": 90.25,
+  "notaMinimaAprovacao": 60,
+  "frequenciaMinimaAprovacao": 75,
+  "geradoEm": "2026-12-12T13:20:00+00:00",
+  "disciplinas": [
+    {
+      "alunoDisciplinaId": 5001,
+      "nomeDisciplina": "Matemática Exemplo",
+      "nomeModulo": "Módulo I",
+      "cargaHoraria": 80,
+      "dispensado": false,
+      "situacao": "Concluido",
+      "notaFinal": 78.5,
+      "notaRecuperacao": null,
+      "notaFinalComRecuperacao": 78.5,
+      "etapas": [
+        {
+          "nomeEtapa": "1ª Etapa",
+          "numeroEtapa": 1,
+          "nota": 38.0
+        },
+        {
+          "nomeEtapa": "2ª Etapa",
+          "numeroEtapa": 2,
+          "nota": 40.5
+        }
+      ]
+    },
+    {
+      "alunoDisciplinaId": 5002,
+      "nomeDisciplina": "Português Exemplo",
+      "nomeModulo": "Módulo I",
+      "cargaHoraria": 60,
+      "dispensado": false,
+      "situacao": "Concluido",
+      "notaFinal": 65.0,
+      "notaRecuperacao": null,
+      "notaFinalComRecuperacao": 65.0,
+      "etapas": [
+        {
+          "nomeEtapa": "1ª Etapa",
+          "numeroEtapa": 1,
+          "nota": 30.0
+        },
+        {
+          "nomeEtapa": "2ª Etapa",
+          "numeroEtapa": 2,
+          "nota": 35.0
+        }
+      ]
+    },
+    {
+      "alunoDisciplinaId": 5003,
+      "nomeDisciplina": "Artes Exemplo",
+      "nomeModulo": "Módulo I",
+      "cargaHoraria": 40,
+      "dispensado": true,
+      "situacao": "Dispensado",
+      "notaFinal": null,
+      "notaRecuperacao": null,
+      "notaFinalComRecuperacao": null,
+      "etapas": null
+    },
+    {
+      "alunoDisciplinaId": 0,
+      "nomeDisciplina": "Informática Exemplo",
+      "nomeModulo": "Módulo II",
+      "cargaHoraria": 40,
+      "dispensado": false,
+      "situacao": "Ainda nao cursada",
+      "notaFinal": null,
+      "notaRecuperacao": null,
+      "notaFinalComRecuperacao": null,
+      "etapas": null
+    }
+  ]
+}
