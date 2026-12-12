@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -633,14 +635,16 @@ void main() {
 
     test('sair_continua_se_um_gancho_falhar', () async {
       await guardar(_sessao());
+      meApi.onMe = () async => _me();
       final c = criar(limpar: () async => throw StateError('falha'));
       await c.read(authControllerProvider.notifier).restaurar();
-      meApi.onMe = () async => _me();
+      expect(c.read(authControllerProvider), isA<Autenticado>());
 
       await c.read(authControllerProvider.notifier).sair();
 
       expect(log, ['ao-encerrar']);
       expect(c.read(authControllerProvider), isA<NaoAutenticado>());
+      expect(await c.read(sessionStoreProvider).load(), isNull);
     });
 
     test('sessaoExpirou_vai_para_NaoAutenticado_sem_chamar_a_API', () async {
@@ -662,6 +666,204 @@ void main() {
       expect(meApi.chamadas, isEmpty);
       expect(log, ['limpar-caches', 'ao-encerrar']);
     });
+  });
+
+  group('falha fechada e guarda de sessão', () {
+    final desconhecido = _sessao(
+      contexto: const ContextoApp(
+        instituicaoId: 7,
+        nomeInstituicao: 'Escola X',
+        perfil: PerfilApp.desconhecido,
+      ),
+    );
+
+    test('trocarContexto_com_falha_ao_limpar_caches_falha_fechado', () async {
+      await guardar(_sessao());
+      meApi.onMe = () async => _me();
+      final c = criar(limpar: () async => throw StateError('falha'));
+      final ctrl = c.read(authControllerProvider.notifier);
+      await ctrl.restaurar();
+      meApi.onTrocarContexto = (_) async =>
+          _sessao(access: 'ctx-novo', contexto: _escolaProfessor);
+      final vistos = <AuthState>[];
+      c.listen(authControllerProvider, (_, n) => vistos.add(n));
+
+      await expectLater(
+        ctrl.trocarContexto(_escolaProfessor),
+        throwsA(isA<AppException>()),
+      );
+
+      final s = c.read(authControllerProvider);
+      expect(s, isA<NaoAutenticado>());
+      expect(
+        (s as NaoAutenticado).mensagem,
+        'Não foi possível trocar de contexto. Entre novamente.',
+      );
+      expect(await c.read(sessionStoreProvider).load(), isNull);
+      expect(vistos.whereType<Autenticado>(), isEmpty);
+      expect(log, ['ao-encerrar']);
+    });
+
+    test(
+      'trocarSenha_com_me_do_restaurar_no_meio_nao_descarta_a_sessao_nova',
+      () async {
+        await guardar(_sessao(deveTrocarSenha: true));
+        final me = Completer<MeApp>();
+        meApi.onMe = () => me.future;
+        final senha = Completer<SessaoApp>();
+        meApi.onTrocarSenha = (_, _, _) => senha.future;
+        final restaurando = controller().restaurar();
+        await Future<void>.delayed(Duration.zero);
+        expect(estado(), isA<PrecisaTrocarSenha>());
+
+        final trocando = controller().trocarSenha(
+          senhaAtual: 'a',
+          novaSenha: 'b',
+          confirmar: 'b',
+        );
+        await Future<void>.delayed(Duration.zero);
+        me.complete(_me(deveTrocarSenha: true));
+        await restaurando;
+        senha.complete(_sessao(access: 'novo'));
+        await trocando;
+
+        final s = estado();
+        expect(s, isA<Autenticado>());
+        expect((s as Autenticado).sessao.accessToken, 'novo');
+        expect(
+          (await container.read(sessionStoreProvider).load())?.accessToken,
+          'novo',
+        );
+      },
+    );
+
+    test(
+      'trocarContexto_com_me_do_restaurar_no_meio_nao_descarta_a_sessao_nova',
+      () async {
+        await guardar(_sessao());
+        final me = Completer<MeApp>();
+        meApi.onMe = () => me.future;
+        final ctx = Completer<SessaoApp>();
+        meApi.onTrocarContexto = (_) => ctx.future;
+        final restaurando = controller().restaurar();
+        await Future<void>.delayed(Duration.zero);
+
+        final trocando = controller().trocarContexto(_escolaProfessor);
+        await Future<void>.delayed(Duration.zero);
+        me.complete(_me());
+        await restaurando;
+        ctx.complete(_sessao(access: 'ctx-novo', contexto: _escolaProfessor));
+        await trocando;
+
+        final s = estado() as Autenticado;
+        expect(s.sessao.accessToken, 'ctx-novo');
+        expect(
+          (await container.read(sessionStoreProvider).load())?.accessToken,
+          'ctx-novo',
+        );
+      },
+    );
+
+    test('trocarSenha_com_sessaoExpirou_no_meio_descarta_e_lanca', () async {
+      await guardar(_sessao(deveTrocarSenha: true));
+      meApi.onMe = () async => _me(deveTrocarSenha: true);
+      await controller().restaurar();
+      final senha = Completer<SessaoApp>();
+      meApi.onTrocarSenha = (_, _, _) => senha.future;
+
+      final trocando = controller().trocarSenha(
+        senhaAtual: 'a',
+        novaSenha: 'b',
+        confirmar: 'b',
+      );
+      await Future<void>.delayed(Duration.zero);
+      controller().sessaoExpirou();
+      senha.complete(_sessao(access: 'novo'));
+
+      await expectLater(
+        trocando,
+        throwsA(
+          isA<AppException>().having(
+            (e) => e.code,
+            'code',
+            AppErrorCode.sessaoInvalida,
+          ),
+        ),
+      );
+      expect(estado(), isA<NaoAutenticado>());
+      expect(
+        (await container.read(sessionStoreProvider).load())?.accessToken,
+        isNot('novo'),
+      );
+    });
+
+    test('trocarContexto_com_sair_no_meio_descarta_e_lanca', () async {
+      await guardar(_sessao());
+      meApi.onMe = () async => _me();
+      await controller().restaurar();
+      final ctx = Completer<SessaoApp>();
+      meApi.onTrocarContexto = (_) => ctx.future;
+
+      final trocando = controller().trocarContexto(_escolaProfessor);
+      await Future<void>.delayed(Duration.zero);
+      await controller().sair();
+      ctx.complete(_sessao(access: 'ctx-novo', contexto: _escolaProfessor));
+
+      await expectLater(
+        trocando,
+        throwsA(
+          isA<AppException>().having(
+            (e) => e.code,
+            'code',
+            AppErrorCode.sessaoInvalida,
+          ),
+        ),
+      );
+      expect(estado(), isA<NaoAutenticado>());
+      expect(await container.read(sessionStoreProvider).load(), isNull);
+    });
+
+    test('entrar_com_perfil_desconhecido_nao_salva_e_relanca', () async {
+      authApi.onLogin = () async => desconhecido;
+
+      await expectLater(
+        controller().entrar(cpf: '00000000000', senha: 'senha-fake'),
+        throwsA(
+          isA<AppException>().having(
+            (e) => e.code,
+            'code',
+            AppErrorCode.perfilNaoDisponivel,
+          ),
+        ),
+      );
+
+      final s = estado();
+      expect(s, isA<NaoAutenticado>());
+      expect(
+        (s as NaoAutenticado).mensagem,
+        'Este perfil não está disponível no aplicativo.',
+      );
+      expect(await container.read(sessionStoreProvider).load(), isNull);
+      expect(log, isEmpty);
+    });
+
+    test(
+      'restaurar_com_perfil_desconhecido_limpa_e_vai_para_NaoAutenticado',
+      () async {
+        await guardar(desconhecido);
+
+        await controller().restaurar();
+
+        final s = estado();
+        expect(s, isA<NaoAutenticado>());
+        expect(
+          (s as NaoAutenticado).mensagem,
+          'Este perfil não está disponível no aplicativo.',
+        );
+        expect(await container.read(sessionStoreProvider).load(), isNull);
+        expect(meApi.chamadas, isEmpty);
+      },
+    );
   });
 
   group('com a pilha HTTP real (adapter falso)', () {

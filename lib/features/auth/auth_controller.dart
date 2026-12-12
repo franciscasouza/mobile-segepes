@@ -8,6 +8,10 @@ import '../../core/errors/error_mapper.dart';
 import '../../data/models/sessao.dart';
 
 const mensagemSessaoExpirada = 'Sua sessão expirou. Entre novamente.';
+const _mensagemPerfilIndisponivel =
+    'Este perfil não está disponível no aplicativo.';
+const _mensagemContextoFalhou =
+    'Não foi possível trocar de contexto. Entre novamente.';
 
 /// Estado de autenticação do app. Sem `toString`: nunca imprime a sessão.
 sealed class AuthState {
@@ -53,14 +57,52 @@ class AuthController extends Notifier<AuthState> {
   /// depois de o estado ter mudado (logout, expiração) é descartado.
   int _epoca = 0;
 
+  /// Sobe só quando a sessão TERMINA (logout, expiração, novo login). Um
+  /// resultado do servidor que chega depois disso não pode ressuscitar a
+  /// sessão; mudanças de estado benignas (por exemplo o `me` do `restaurar`)
+  /// não contam.
+  int _geracao = 0;
+
   @override
   AuthState build() => const AuthCarregando();
 
   void _definir(AuthState novo) {
     if (!ref.mounted) return;
     _epoca++;
+    if (novo is NaoAutenticado) _geracao++;
     state = novo;
   }
+
+  /// Lança `sessaoInvalida` se a sessão terminou desde a geração [g].
+  void _exigirSessaoViva(int g) {
+    if (g != _geracao) {
+      throw const AppException(
+        code: AppErrorCode.sessaoInvalida,
+        message: mensagemSessaoExpirada,
+      );
+    }
+  }
+
+  /// Salva [sessao] sem ressuscitar uma sessão que terminou: confere antes e
+  /// depois da escrita (se terminou no meio, apaga de novo).
+  Future<void> _salvarSeViva(SessaoApp sessao, int g) async {
+    final sessions = ref.read(sessionStoreProvider);
+    _exigirSessaoViva(g);
+    try {
+      await sessions.save(sessao);
+    } catch (_) {
+      throw mapError();
+    }
+    if (g != _geracao) {
+      try {
+        await sessions.clear();
+      } catch (_) {}
+      _exigirSessaoViva(g);
+    }
+  }
+
+  bool _perfilDesconhecido(SessaoApp s) =>
+      s.contextoAtual.perfil == PerfilApp.desconhecido;
 
   AuthState _estadoDe(SessaoApp sessao) =>
       sessao.deveTrocarSenha ? PrecisaTrocarSenha(sessao) : Autenticado(sessao);
@@ -79,6 +121,11 @@ class AuthController extends Notifier<AuthState> {
     }
     if (sessao == null) {
       _definir(const NaoAutenticado());
+      return;
+    }
+
+    if (_perfilDesconhecido(sessao)) {
+      await _encerrarPorExpiracao(mensagem: _mensagemPerfilIndisponivel);
       return;
     }
 
@@ -110,6 +157,7 @@ class AuthController extends Notifier<AuthState> {
   /// Login. Em falha, relança a [AppException] (a tela mostra a `message` e
   /// mantém o CPF digitado).
   Future<void> entrar({required String cpf, required String senha}) async {
+    _geracao++; // um novo login encerra qualquer chamada da sessão anterior
     final SessaoApp sessao;
     try {
       final device = await ref.read(deviceInfoProvider).describe();
@@ -132,6 +180,14 @@ class AuthController extends Notifier<AuthState> {
       throw mapError();
     }
 
+    if (_perfilDesconhecido(sessao)) {
+      _definir(const NaoAutenticado(mensagem: _mensagemPerfilIndisponivel));
+      throw const AppException(
+        code: AppErrorCode.perfilNaoDisponivel,
+        message: _mensagemPerfilIndisponivel,
+      );
+    }
+
     try {
       // Cache do usuário anterior some ANTES de a nova sessão existir.
       await ref.read(limparCachesProvider)();
@@ -143,13 +199,13 @@ class AuthController extends Notifier<AuthState> {
   }
 
   /// Troca a senha (obrigatória ou voluntária). Em falha, relança e mantém o
-  /// estado.
+  /// estado. Se a sessão terminar durante a chamada, lança `sessaoInvalida`.
   Future<void> trocarSenha({
     required String senhaAtual,
     required String novaSenha,
     required String confirmar,
   }) async {
-    final epoca = _epoca;
+    final g = _geracao;
     final SessaoApp sessao;
     try {
       sessao = await ref
@@ -164,17 +220,14 @@ class AuthController extends Notifier<AuthState> {
     } catch (_) {
       throw mapError();
     }
-    if (epoca != _epoca) return;
-    try {
-      await ref.read(sessionStoreProvider).save(sessao);
-    } catch (_) {
-      throw mapError();
-    }
+    await _salvarSeViva(sessao, g);
     _definir(_estadoDe(sessao));
   }
 
   /// Troca instituição/perfil. Nunca envia um perfil desconhecido. Em falha
-  /// (por exemplo, perfil indisponível) relança e mantém o contexto anterior.
+  /// da API (por exemplo, perfil indisponível) relança e mantém o contexto
+  /// anterior. Se o cache não puder ser apagado, falha FECHADO: encerra a
+  /// sessão local sem expor o contexto novo.
   Future<void> trocarContexto(ContextoApp contexto) async {
     if (contexto.perfil == PerfilApp.desconhecido) {
       throw const AppException(
@@ -182,7 +235,7 @@ class AuthController extends Notifier<AuthState> {
         message: 'Este perfil não está disponível no app.',
       );
     }
-    final epoca = _epoca;
+    final g = _geracao;
     final SessaoApp sessao;
     try {
       sessao = await ref.read(meApiProvider).trocarContexto(contexto);
@@ -191,24 +244,27 @@ class AuthController extends Notifier<AuthState> {
     } catch (_) {
       throw mapError();
     }
-    if (epoca != _epoca) return;
+    _exigirSessaoViva(g);
     try {
       // O conteúdo muda com o contexto: o cache some ANTES da nova sessão.
       await ref.read(limparCachesProvider)();
     } catch (_) {
-      // A sessão nova não pode ser perdida: o servidor já a emitiu.
+      if (g == _geracao) {
+        await _encerrarPorExpiracao(mensagem: _mensagemContextoFalhou);
+      }
+      throw const AppException(
+        code: AppErrorCode.erroInterno,
+        message: _mensagemContextoFalhou,
+      );
     }
-    try {
-      await ref.read(sessionStoreProvider).save(sessao);
-    } catch (_) {
-      throw mapError();
-    }
+    await _salvarSeViva(sessao, g);
     _definir(_estadoDe(sessao));
   }
 
   /// Sai. A limpeza local acontece sempre, mesmo que a chamada ao servidor
   /// falhe (sem rede, por exemplo).
   Future<void> sair() async {
+    _geracao++; // chamadas em andamento não podem ressuscitar a sessão
     try {
       await ref.read(meApiProvider).logout();
     } catch (_) {
@@ -229,11 +285,13 @@ class AuthController extends Notifier<AuthState> {
   }
 
   /// `SESSAO_INVALIDA` sem o interceptor ter avisado: apaga e expira.
-  Future<void> _encerrarPorExpiracao() async {
+  Future<void> _encerrarPorExpiracao({
+    String mensagem = mensagemSessaoExpirada,
+  }) async {
     try {
       await ref.read(sessionStoreProvider).clear();
     } catch (_) {}
-    _definir(const NaoAutenticado(mensagem: mensagemSessaoExpirada));
+    _definir(NaoAutenticado(mensagem: mensagem));
     await _rodarGanchos();
   }
 
