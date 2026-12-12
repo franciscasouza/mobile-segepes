@@ -21,9 +21,15 @@ Future<void> defaultRefreshDelay(Duration d) => Future<void>.delayed(d);
 /// - `401 NAO_AUTENTICADO`: UM refresh compartilhado por todas as requisições
 ///   concorrentes (single-flight); o novo par de tokens é salvo ANTES de
 ///   qualquer repetição; cada requisição é repetida UMA vez com o token novo.
-/// - `401 SESSAO_INVALIDA` (qualquer rota) ou novo `401` após a repetição:
-///   apaga a sessão, avisa [onSessionExpired] uma vez e rejeita com
-///   `sessaoInvalida`. Nunca entra em laço.
+/// - `401 SESSAO_INVALIDA` (qualquer rota), qualquer `401` do refresh ou novo
+///   `401` após a repetição: apaga a sessão, avisa [onSessionExpired] uma vez
+///   e rejeita com `sessaoInvalida`. Nunca entra em laço.
+/// - Guarda de sessão: só apaga a sessão guardada, repete com o token
+///   guardado ou salva um refresh quando a sessão guardada é a MESMA que a
+///   requisição usou (o mesmo token ou um sucessor emitido por este
+///   interceptor). Um `401` tardio de uma sessão anterior (logout seguido de
+///   novo login) é rejeitado com `cancelado` (silencioso), sem tocar na
+///   sessão nova e sem usar o token dela.
 /// - Falha de transporte no refresh: uma nova tentativa com o MESMO refresh
 ///   token, depois de [delay]; se falhar de novo, `offline` sem apagar a
 ///   sessão. `5xx`, `429` e `503` no refresh também mantêm a sessão.
@@ -38,10 +44,10 @@ class AuthInterceptor extends Interceptor {
     required this._sessions,
     required this._refresh,
     required this._onSessionExpired,
-    Dio? retryDio,
+    required this._retryDio,
     this._delay = defaultRefreshDelay,
     this._refreshRetryDelay = const Duration(seconds: 2),
-  }) : _retryDio = retryDio ?? Dio();
+  });
 
   /// `options.extra`: a requisição não usa nem dispara autenticação
   /// (login, refresh).
@@ -50,15 +56,28 @@ class AuthInterceptor extends Interceptor {
   /// `options.extra`: a requisição já foi repetida uma vez.
   static const retriedKey = 'retried';
 
+  /// Quantos pares "token -> sucessor" lembrar (bastam poucos: só importam
+  /// requisições em voo durante um refresh).
+  static const _maxSucessores = 8;
+
   final SessionStore _sessions;
   final RefreshFn _refresh;
   final void Function() _onSessionExpired;
+
+  /// Dio SEM este interceptor (repetições não passam de novo por aqui).
   final Dio _retryDio;
   final Future<void> Function(Duration) _delay;
   final Duration _refreshRetryDelay;
 
   Future<SessaoApp>? _refreshEmAndamento;
-  Future<void>? _expirando;
+
+  /// Serializa as expirações: cada uma confere a sessão guardada depois da
+  /// anterior terminar (a segunda já a encontra apagada e não avisa de novo).
+  Future<void> _filaExpiracao = Future<void>.value();
+
+  /// Access token enviado -> access token que o substituiu num refresh feito
+  /// aqui. Define o que é "a mesma sessão".
+  final Map<String, String> _sucessores = <String, String>{};
 
   @override
   Future<void> onRequest(
@@ -106,27 +125,34 @@ class AuthInterceptor extends Interceptor {
     if (response.statusCode != 401 || _skipAuth(options)) return response;
 
     final erro = mapError(statusCode: 401, body: decodeBody(response));
+    final enviado = _bearer(options);
     if (erro.code == AppErrorCode.sessaoInvalida) {
-      await _expirar();
-      return _rejeicao(options, response, erro);
+      return _rejeicao(options, response, await _expirar(enviado, erro));
     }
     if (erro.code != AppErrorCode.naoAutenticado) return response;
 
-    final enviado = _bearer(options);
     // Enviada sem sessão: não há o que renovar; o chamador mapeia o 401.
     if (enviado == null) return response;
 
+    // Salvaguarda: as repetições usam [_retryDio], que não tem este
+    // interceptor, então uma resposta repetida não deveria chegar aqui.
     if (options.extra[retriedKey] == true) {
-      await _expirar();
-      return _rejeicao(options, response, _sessaoInvalida());
+      return _rejeicao(
+        options,
+        response,
+        await _expirar(enviado, _sessaoInvalida()),
+      );
     }
 
     try {
       final token = await _tokenParaRepetir(enviado);
       final repetida = await _repetir(options, token);
       if (repetida.statusCode == 401) {
-        await _expirar();
-        return _rejeicao(options, repetida, _sessaoInvalida());
+        return _rejeicao(
+          options,
+          repetida,
+          await _expirar(token, _sessaoInvalida()),
+        );
       }
       return repetida;
     } on AppException catch (e) {
@@ -137,18 +163,25 @@ class AuthInterceptor extends Interceptor {
   }
 
   /// Token a usar na repetição, depois de garantir que o par novo foi salvo.
+  /// Lança `cancelado` se a sessão guardada não é a de [enviado].
   Future<String> _tokenParaRepetir(String enviado) async {
     var voo = _refreshEmAndamento;
     if (voo == null) {
       final atual = await _sessions.load();
       if (atual == null) throw _sessaoInvalida();
-      // Outra requisição já renovou enquanto esta esperava a resposta.
-      if (atual.accessToken != enviado) return atual.accessToken;
+      if (atual.accessToken != enviado) {
+        // Outra requisição já renovou enquanto esta esperava a resposta:
+        // repete com o sucessor. Sessão alheia (novo login): cancela.
+        if (_mesmaSessao(enviado, atual.accessToken)) return atual.accessToken;
+        throw _cancelado();
+      }
       voo = _refreshEmAndamento ??= _renovar(enviado).whenComplete(() {
         _refreshEmAndamento = null;
       });
     }
     final nova = await voo;
+    // O refresh em voo pode ser de outra sessão: nunca usar o token dela.
+    if (!_mesmaSessao(enviado, nova.accessToken)) throw _cancelado();
     return nova.accessToken;
   }
 
@@ -157,8 +190,12 @@ class AuthInterceptor extends Interceptor {
     try {
       final sessao = await _sessions.load();
       if (sessao == null) throw _sessaoInvalida();
-      // Já renovada por outro caminho: nada a fazer.
-      if (sessao.accessToken != enviado) return sessao;
+      // Repete a conferência de [_tokenParaRepetir]: a sessão guardada pode
+      // ter mudado entre as duas leituras.
+      if (sessao.accessToken != enviado) {
+        if (_mesmaSessao(enviado, sessao.accessToken)) return sessao;
+        throw _cancelado();
+      }
       final instalacaoId = await _sessions.instalacaoId();
 
       AppException? ultima;
@@ -166,14 +203,21 @@ class AuthInterceptor extends Interceptor {
         if (tentativa > 0) await _delay(_refreshRetryDelay);
         try {
           final nova = await _refresh(sessao.refreshToken, instalacaoId);
+          // A sessão terminou (logout, novo login) durante o refresh: não
+          // ressuscita a antiga nem sobrescreve a nova.
+          final agora = await _sessions.load();
+          if (agora?.accessToken != enviado) throw _cancelado();
+          _registrarSucessor(enviado, nova.accessToken);
           // Salva o par novo ANTES de qualquer repetição.
           await _sessions.save(nova);
           return nova;
         } on AppException catch (e) {
+          // O servidor só responde 401 SESSAO_INVALIDA no refresh; qualquer
+          // 401 ali é tratado igual.
           if (e.code == AppErrorCode.sessaoInvalida ||
-              e.code == AppErrorCode.credenciaisInvalidas) {
-            await _expirar();
-            throw _sessaoInvalida();
+              e.code == AppErrorCode.credenciaisInvalidas ||
+              e.statusCode == 401) {
+            throw await _expirar(enviado, _sessaoInvalida());
           }
           if (e.code != AppErrorCode.offline) rethrow;
           ultima = e;
@@ -197,21 +241,58 @@ class AuthInterceptor extends Interceptor {
     return _retryDio.fetch<dynamic>(copia);
   }
 
-  /// Apaga a sessão e avisa [_onSessionExpired] uma única vez, mesmo com
-  /// várias requisições falhando juntas.
-  Future<void> _expirar() =>
-      _expirando ??= _apagarEAvisar().whenComplete(() => _expirando = null);
+  /// Encerra a sessão de [enviado] e devolve o erro com que rejeitar:
+  /// - sessão guardada é a mesma: apaga, avisa [_onSessionExpired] e devolve
+  ///   [erro];
+  /// - já não há sessão (outra requisição expirou antes): devolve [erro] sem
+  ///   avisar de novo;
+  /// - sessão guardada é outra (novo login): não toca em nada e devolve
+  ///   `cancelado`.
+  ///
+  /// Serializado: várias requisições falhando juntas avisam uma única vez.
+  Future<AppException> _expirar(String? enviado, AppException erro) {
+    final resultado = _filaExpiracao.then((_) async {
+      final sessao = await _sessions.load();
+      if (sessao == null) return erro;
+      if (enviado == null || !_mesmaSessao(enviado, sessao.accessToken)) {
+        return _cancelado();
+      }
+      await _sessions.clear();
+      _sucessores.clear();
+      _onSessionExpired();
+      return erro;
+    });
+    _filaExpiracao = resultado.then<void>((_) {}, onError: (_) {});
+    return resultado;
+  }
 
-  Future<void> _apagarEAvisar() async {
-    final sessao = await _sessions.load();
-    if (sessao == null) return;
-    await _sessions.clear();
-    _onSessionExpired();
+  /// [guardado] é [enviado] ou um sucessor dele emitido por este
+  /// interceptor.
+  bool _mesmaSessao(String enviado, String guardado) {
+    String? token = enviado;
+    for (var i = 0; token != null && i <= _maxSucessores; i++) {
+      if (token == guardado) return true;
+      token = _sucessores[token];
+    }
+    return false;
+  }
+
+  void _registrarSucessor(String anterior, String novo) {
+    _sucessores[anterior] = novo;
+    while (_sucessores.length > _maxSucessores) {
+      _sucessores.remove(_sucessores.keys.first);
+    }
   }
 
   AppException _sessaoInvalida() => mapError(
     statusCode: 401,
     body: const <String, Object?>{'code': 'SESSAO_INVALIDA'},
+  );
+
+  /// Rejeição silenciosa: a requisição é de uma sessão que já não é a atual.
+  AppException _cancelado() => const AppException(
+    code: AppErrorCode.cancelado,
+    message: 'Operação cancelada.',
   );
 
   DioException _rejeicao(

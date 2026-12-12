@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:segepes_app/core/errors/app_exception.dart';
@@ -437,5 +439,205 @@ void main() {
       expect(texto, isNot(contains('access-v')));
       expect(texto, isNot(contains('refresh-v')));
     }
+  });
+
+  group('guarda de sessão tardia (401 de outra sessão)', () {
+    SessaoApp outraSessao() =>
+        _sessao(access: 'access-b', refresh: 'refresh-b');
+
+    test(
+      '401_SESSAO_INVALIDA_de_sessao_anterior_nao_apaga_a_sessao_nova',
+      () async {
+        // A requisição saiu com o token A; antes da resposta, outro usuário
+        // (B) entrou. O 401 tardio de A não pode apagar B nem avisar expiração.
+        final h = _Harness(
+          {
+            'GET aluno/x': [_sessaoInvalida()],
+          },
+          aoRequisitar: (h, o) async {
+            if (o.path.endsWith('aluno/x')) {
+              await h.sessions.save(outraSessao());
+            }
+          },
+        );
+        final e = await _falha(h.get('aluno/x'));
+        expect(e.code, AppErrorCode.cancelado);
+        expect((await h.sessions.load())!.accessToken, 'access-b');
+        expect(h.expirou, 0);
+        expect(h.adapter.calls('POST auth/refresh'), 0);
+      },
+    );
+
+    test(
+      '401_NAO_AUTENTICADO_de_sessao_anterior_nao_repete_com_token_novo',
+      () async {
+        final h = _Harness(
+          {
+            'GET aluno/x': [_naoAutenticado()],
+          },
+          aoRequisitar: (h, o) async {
+            if (o.path.endsWith('aluno/x')) {
+              await h.sessions.save(outraSessao());
+            }
+          },
+        );
+        final e = await _falha(h.get('aluno/x'));
+        expect(e.code, AppErrorCode.cancelado);
+        expect(h.adapter.calls('GET aluno/x'), 1);
+        expect(h.adapter.authorizationsFor('GET aluno/x'), [
+          'Bearer access-v1',
+        ]);
+        expect(h.adapter.calls('POST auth/refresh'), 0);
+        expect((await h.sessions.load())!.accessToken, 'access-b');
+        expect(h.expirou, 0);
+      },
+    );
+
+    test(
+      '401_de_sessao_anterior_durante_refresh_da_nova_nao_usa_o_token_novo',
+      () async {
+        // A requisição de A volta com 401 enquanto (ou depois que) B renova o
+        // próprio token: nunca é repetida com o token de B.
+        final liberarA = Completer<void>();
+        final liberarRefresh = Completer<void>();
+        final refreshChegou = Completer<void>();
+        final h = _Harness(
+          {
+            'GET aluno/a': [_naoAutenticado()],
+            'GET aluno/b': [_naoAutenticado(), _ok({})],
+            'POST auth/refresh': [
+              _refreshOk(access: 'access-b2', refresh: 'refresh-b2'),
+            ],
+          },
+          aoRequisitar: (h, o) async {
+            if (o.path.endsWith('aluno/a')) await liberarA.future;
+            if (o.path.endsWith('auth/refresh')) {
+              refreshChegou.complete();
+              await liberarRefresh.future;
+            }
+          },
+        );
+        await h.pronto;
+        final fa = _falha(h.dio.get<dynamic>('aluno/a'));
+        // Garante que a requisição de A já saiu com o token A.
+        while (h.adapter.calls('GET aluno/a') == 0) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        await h.sessions.save(outraSessao());
+        final fb = h.dio.get<dynamic>('aluno/b');
+        await refreshChegou.future;
+        liberarA.complete();
+        liberarRefresh.complete();
+
+        final rb = await fb;
+        final ea = await fa;
+        expect(rb.statusCode, 200);
+        expect(ea.code, AppErrorCode.cancelado);
+        expect(h.adapter.authorizationsFor('GET aluno/a'), [
+          'Bearer access-v1',
+        ]);
+        expect(h.adapter.authorizationsFor('GET aluno/b'), [
+          'Bearer access-b',
+          'Bearer access-b2',
+        ]);
+        expect(h.refreshTokensUsados, ['refresh-b']);
+        expect(h.expirou, 0);
+      },
+    );
+
+    test('atalho_legitimo_repete_com_o_sucessor_sem_novo_refresh', () async {
+      // Requisição 2 saiu com A; a 1 renovou A -> A' antes de a 2 voltar:
+      // a 2 é repetida com A' sem um segundo refresh (gate por Completer).
+      final liberar2 = Completer<void>();
+      final h = _Harness(
+        {
+          'GET aluno/um': [_naoAutenticado(), _ok({})],
+          'GET aluno/dois': [_naoAutenticado(), _ok({})],
+          'POST auth/refresh': [_refreshOk()],
+        },
+        aoRequisitar: (h, o) async {
+          if (o.path.endsWith('aluno/dois')) await liberar2.future;
+        },
+      );
+      await h.pronto;
+      final f2 = h.dio.get<dynamic>('aluno/dois');
+      final r1 = await h.dio.get<dynamic>('aluno/um');
+      liberar2.complete();
+      final r2 = await f2;
+
+      expect([r1.statusCode, r2.statusCode], [200, 200]);
+      expect(h.adapter.calls('POST auth/refresh'), 1);
+      expect(h.adapter.authorizationsFor('GET aluno/dois'), [
+        'Bearer access-v1',
+        'Bearer access-v2',
+      ]);
+      expect(h.expirou, 0);
+    });
+
+    test(
+      'requisicoes_concorrentes_com_refresh_recusado_avisam_uma_vez',
+      () async {
+        final todasSairam = Completer<void>();
+        var saidas = 0;
+        final h = _Harness(
+          {
+            'GET aluno/x': List.generate(3, (_) => _naoAutenticado()),
+            'POST auth/refresh': [_sessaoInvalida()],
+          },
+          aoRequisitar: (h, o) async {
+            if (!o.path.endsWith('aluno/x')) return;
+            if (++saidas == 3) todasSairam.complete();
+            await todasSairam.future;
+          },
+        );
+        await h.pronto;
+        final falhas = await Future.wait([
+          _falha(h.dio.get<dynamic>('aluno/x')),
+          _falha(h.dio.get<dynamic>('aluno/x')),
+          _falha(h.dio.get<dynamic>('aluno/x')),
+        ]);
+        expect(
+          falhas.map((e) => e.code),
+          everyElement(AppErrorCode.sessaoInvalida),
+        );
+        expect(h.expirou, 1);
+        expect(h.adapter.calls('POST auth/refresh'), 1);
+        expect(h.adapter.calls('GET aluno/x'), 3);
+        expect(await h.sessions.load(), isNull);
+      },
+    );
+
+    test('qualquer_401_do_refresh_vale_como_sessao_invalida', () async {
+      final h = _Harness({
+        'GET aluno/x': [_naoAutenticado()],
+        'POST auth/refresh': [_naoAutenticado()],
+      });
+      final e = await _falha(h.get('aluno/x'));
+      expect(e.code, AppErrorCode.sessaoInvalida);
+      expect(await h.sessions.load(), isNull);
+      expect(h.expirou, 1);
+    });
+
+    test(
+      'refresh_que_termina_depois_de_novo_login_nao_sobrescreve_a_sessao',
+      () async {
+        final h = _Harness(
+          {
+            'GET aluno/x': [_naoAutenticado()],
+            'POST auth/refresh': [_refreshOk()],
+          },
+          aoRequisitar: (h, o) async {
+            if (o.path.endsWith('auth/refresh')) {
+              await h.sessions.save(outraSessao());
+            }
+          },
+        );
+        final e = await _falha(h.get('aluno/x'));
+        expect(e.code, AppErrorCode.cancelado);
+        expect((await h.sessions.load())!.accessToken, 'access-b');
+        expect(h.adapter.calls('GET aluno/x'), 1);
+        expect(h.expirou, 0);
+      },
+    );
   });
 }
