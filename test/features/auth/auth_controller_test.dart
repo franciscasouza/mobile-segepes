@@ -866,6 +866,26 @@ void main() {
     );
   });
 
+  group('falhaNaRestauracao', () {
+    test('de AuthCarregando vai para NaoAutenticado sem apagar a sessão', () {
+      expect(estado(), isA<AuthCarregando>());
+      controller().falhaNaRestauracao();
+      expect(estado(), isA<NaoAutenticado>());
+      expect(log, isNot(contains('limpar-caches')));
+    });
+
+    test('não derruba uma sessão já restaurada', () async {
+      await guardar(_sessao());
+      meApi.onMe = () async => _me();
+      await controller().restaurar();
+      expect(estado(), isA<Autenticado>());
+
+      controller().falhaNaRestauracao();
+
+      expect(estado(), isA<Autenticado>());
+    });
+  });
+
   group('com a pilha HTTP real (adapter falso)', () {
     test(
       'SESSAO_INVALIDA no me dispara sessaoExpirou uma vez e apaga a sessão',

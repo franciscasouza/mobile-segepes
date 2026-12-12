@@ -8,7 +8,9 @@ const mensagemManutencaoPadrao =
 String _doServidor(AppException e, String padrao) =>
     e.message.trim().isEmpty ? padrao : e.message;
 
-/// Texto exibível para [e]. Usa a `message` do servidor só onde o guia manda
+/// Texto exibível para [e]. Chame só depois de checar
+/// [AppExceptionUi.erroSilencioso]: `cancelado` e `sessaoInvalida` não devem
+/// virar mensagem na tela. Usa a `message` do servidor só onde o guia manda
 /// (requisição inválida, perfil indisponível, manutenção); no resto, texto
 /// genérico em pt-BR.
 String mensagemDeErro(AppException e) => switch (e.code) {
@@ -47,11 +49,24 @@ extension AppExceptionUi on AppException {
   /// [mensagemDeErro].
   bool get erroSilencioso =>
       code == AppErrorCode.cancelado || code == AppErrorCode.sessaoInvalida;
+
+  /// Repetir a mesma chamada pode dar certo: só falhas transitórias. Nunca
+  /// para erro de requisição (`400`), permissão, perfil, `404`, credenciais,
+  /// nem para os silenciosos.
+  bool get repetivel => switch (code) {
+    AppErrorCode.offline ||
+    AppErrorCode.erroInterno ||
+    AppErrorCode.manutencao ||
+    AppErrorCode.muitasRequisicoes ||
+    AppErrorCode.desconhecido => true,
+    _ => false,
+  };
 }
 
 /// Erro de carregamento da tela. Não desenha nada para erros silenciosos
 /// (ver [AppExceptionUi.erroSilencioso]). O botão "Tentar novamente" só
-/// aparece se [aoTentarDeNovo] foi dado (e nunca para `404`).
+/// aparece se [aoTentarDeNovo] foi dado e o erro é transitório
+/// ([AppExceptionUi.repetivel]).
 class ErrorView extends StatelessWidget {
   const ErrorView(this.erro, {super.key, this.aoTentarDeNovo});
 
@@ -62,8 +77,7 @@ class ErrorView extends StatelessWidget {
   Widget build(BuildContext context) {
     if (erro.erroSilencioso) return const SizedBox.shrink();
     final tema = Theme.of(context);
-    final podeRepetir =
-        aoTentarDeNovo != null && erro.code != AppErrorCode.naoEncontrado;
+    final podeRepetir = aoTentarDeNovo != null && erro.repetivel;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),

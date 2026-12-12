@@ -3,13 +3,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:segepes_app/app.dart';
+import 'package:segepes_app/core/ui/loading_view.dart';
 import 'package:segepes_app/data/models/sessao.dart';
 import 'package:segepes_app/features/auth/auth_controller.dart';
 
 import 'support/fake_auth_controller.dart';
 
-Future<FakeAuthController> _subir(WidgetTester tester, AuthState estado) async {
-  final fake = FakeAuthController(estado);
+Future<FakeAuthController> _subir(
+  WidgetTester tester,
+  AuthState estado, {
+  Object? restaurarErro,
+}) async {
+  final fake = FakeAuthController(estado)..restaurarErro = restaurarErro;
   await tester.pumpWidget(
     ProviderScope(
       overrides: [authControllerProvider.overrideWith(() => fake)],
@@ -77,5 +82,30 @@ void main() {
     );
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.text('Trocar senha'), findsWidgets);
+  });
+
+  testWidgets('/carregando usa o LoadingView', (tester) async {
+    final fake = FakeAuthController(const AuthCarregando());
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [authControllerProvider.overrideWith(() => fake)],
+        child: const SegepesApp(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(LoadingView), findsOneWidget);
+  });
+
+  testWidgets('restaurar que lança não deixa o app preso no spinner', (
+    tester,
+  ) async {
+    await _subir(
+      tester,
+      const AuthCarregando(),
+      restaurarErro: StateError('falha inesperada'),
+    );
+    expect(find.byType(LoadingView), findsNothing);
+    expect(find.text('Entrar'), findsWidgets);
   });
 }

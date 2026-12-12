@@ -39,7 +39,14 @@ class ProfessorProvisorioPage extends ConsumerWidget {
     try {
       await ref.read(authControllerProvider.notifier).trocarContexto(escolhido);
     } on AppException catch (e) {
-      if (e.erroSilencioso) return;
+      // Se a sessão terminou (caminho fechado do controlador), o AuthState já
+      // carrega a mensagem para o login e o roteador está navegando: um
+      // snackbar aqui seria uma segunda mensagem, contraditória. Só avisa
+      // quando o usuário continua autenticado (por exemplo, perfil
+      // indisponível). A mesma regra vale para a tela de login (Task 10):
+      // mensagem que já está em `NaoAutenticado.mensagem` não vira snackbar.
+      if (e.erroSilencioso || !context.mounted) return;
+      if (ref.read(authControllerProvider) is! Autenticado) return;
       messenger.showSnackBar(SnackBar(content: Text(mensagemDeErro(e))));
     }
   }

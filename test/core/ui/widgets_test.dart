@@ -123,6 +123,26 @@ void main() {
       expect(find.text('Tentar novamente'), findsOneWidget);
     });
 
+    testWidgets('retry só em erros transitórios', (tester) async {
+      const transitorios = {
+        AppErrorCode.offline,
+        AppErrorCode.erroInterno,
+        AppErrorCode.manutencao,
+        AppErrorCode.muitasRequisicoes,
+        AppErrorCode.desconhecido,
+      };
+      for (final code in AppErrorCode.values) {
+        await tester.pumpWidget(
+          _app(ErrorView(_erro(code), aoTentarDeNovo: () {})),
+        );
+        expect(
+          find.text('Tentar novamente'),
+          transitorios.contains(code) ? findsOneWidget : findsNothing,
+          reason: code.name,
+        );
+      }
+    });
+
     testWidgets('cancelado e sessaoInvalida não mostram nada', (tester) async {
       for (final code in [
         AppErrorCode.cancelado,

@@ -69,6 +69,21 @@ void main() {
       expect(redirecionar(professor, '/professor'), isNull);
     });
 
+    test('rotas profundas também redirecionam', () {
+      const profundas = ['/aluno/carteirinha', '/aluno/solicitacoes/12'];
+      for (final r in profundas) {
+        expect(
+          redirecionar(const AuthCarregando(), r),
+          '/carregando',
+          reason: r,
+        );
+        expect(redirecionar(naoAutenticado, r), '/login', reason: r);
+        expect(redirecionar(precisaTrocar, r), '/trocar-senha', reason: r);
+        expect(redirecionar(professor, r), '/professor', reason: r);
+        expect(redirecionar(aluno, r), isNull, reason: r);
+      }
+    });
+
     test('perfil desconhecido volta ao /login (ramo defensivo)', () {
       expect(redirecionar(desconhecido, '/aluno/boletim'), '/login');
       expect(redirecionar(desconhecido, '/professor'), '/login');

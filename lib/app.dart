@@ -34,8 +34,19 @@ class _SegepesAppState extends ConsumerState<SegepesApp> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref.read(authControllerProvider.notifier).restaurar();
+      _restaurar();
     });
+  }
+
+  /// `restaurar` não deve lançar, mas, se lançar, o app não pode ficar preso
+  /// no spinner: cai para NaoAutenticado (e nada vai ao log).
+  Future<void> _restaurar() async {
+    final auth = ref.read(authControllerProvider.notifier);
+    try {
+      await auth.restaurar();
+    } catch (_) {
+      if (mounted) auth.falhaNaRestauracao();
+    }
   }
 
   @override

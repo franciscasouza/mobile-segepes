@@ -154,6 +154,14 @@ class AuthController extends Notifier<AuthState> {
     );
   }
 
+  /// Rede de segurança de quem dispara [restaurar] sem aguardar: se ele
+  /// lançar por algum motivo inesperado, o app não pode ficar em
+  /// [AuthCarregando] para sempre. Só age nesse estado; não apaga a sessão
+  /// guardada (a próxima abertura tenta restaurar de novo).
+  void falhaNaRestauracao() {
+    if (state is AuthCarregando) _definir(const NaoAutenticado());
+  }
+
   /// Login. Em falha, relança a [AppException] (a tela mostra a `message` e
   /// mantém o CPF digitado).
   Future<void> entrar({required String cpf, required String senha}) async {
