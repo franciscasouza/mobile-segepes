@@ -7,6 +7,7 @@ import '../../data/models/sessao.dart';
 import '../auth/auth_controller.dart';
 import '../auth/login_page.dart';
 import '../auth/trocar_senha_page.dart';
+import '../aluno/boletim/boletim_page.dart';
 import 'aluno_shell.dart';
 import 'placeholders.dart';
 import 'professor_provisorio_page.dart';
@@ -78,8 +79,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: rotaBoletim,
-                builder: (_, _) =>
-                    const PlaceholderPage('Boletim', comAppBar: false),
+                builder: (_, _) => const BoletimPage(),
               ),
             ],
           ),

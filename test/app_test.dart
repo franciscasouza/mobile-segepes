@@ -3,10 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:segepes_app/app.dart';
+import 'package:segepes_app/app_providers.dart';
 import 'package:segepes_app/core/ui/loading_view.dart';
 import 'package:segepes_app/data/models/sessao.dart';
 import 'package:segepes_app/features/auth/auth_controller.dart';
 
+import 'support/fake_aluno_repository.dart';
 import 'support/fake_auth_controller.dart';
 
 Future<FakeAuthController> _subir(
@@ -17,7 +19,11 @@ Future<FakeAuthController> _subir(
   final fake = FakeAuthController(estado)..restaurarErro = restaurarErro;
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [authControllerProvider.overrideWith(() => fake)],
+      overrides: [
+        authControllerProvider.overrideWith(() => fake),
+        // O boletim é a primeira tela do aluno: repositório falso, sem rede.
+        alunoRepositoryProvider.overrideWithValue(FakeAlunoRepository()),
+      ],
       child: const SegepesApp(),
     ),
   );
@@ -47,7 +53,7 @@ void main() {
   ) async {
     await _subir(tester, Autenticado(sessaoDeTeste()));
     expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.text('Em construção'), findsOneWidget);
+    expect(find.text('Nota total'), findsOneWidget);
   });
 
   testWidgets('professor cai na tela provisória', (tester) async {

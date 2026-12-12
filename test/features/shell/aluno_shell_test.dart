@@ -1,15 +1,26 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:segepes_app/data/models/aluno_turma.dart';
+import 'package:segepes_app/features/aluno/boletim/boletim_providers.dart';
 import 'package:segepes_app/features/notificacoes/notificacoes_providers.dart';
 import 'package:segepes_app/features/shell/aluno_shell.dart';
+
+import '../../support/fake_aluno_repository.dart';
 
 Widget _app({
   int naoLidas = 0,
   int indice = 0,
   void Function(int)? aoSelecionar,
+  List<TurmaAluno>? turmas,
 }) => ProviderScope(
-  overrides: [notificacoesNaoLidasProvider.overrideWithValue(naoLidas)],
+  overrides: [
+    notificacoesNaoLidasProvider.overrideWithValue(naoLidas),
+    // O seletor de matrícula (no AppBar) lê as turmas; sem rede nos testes.
+    turmasProvider.overrideWith(
+      (ref) async => carregado(turmas ?? [turmaDeTeste(1201)]),
+    ),
+  ],
   child: MaterialApp(
     home: AlunoShell(
       indiceAtual: indice,
@@ -70,5 +81,34 @@ void main() {
     final selo = tester.widget<Badge>(find.byType(Badge));
     expect(selo.isLabelVisible, isTrue);
     expect(find.text('3'), findsOneWidget);
+  });
+
+  group('seletor de matrícula', () {
+    testWidgets('não aparece com uma só matrícula', (tester) async {
+      await tester.pumpWidget(_app());
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Trocar matrícula'), findsNothing);
+    });
+
+    testWidgets('não aparece sem matrícula', (tester) async {
+      await tester.pumpWidget(_app(turmas: const []));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Trocar matrícula'), findsNothing);
+    });
+
+    testWidgets('aparece, antes das demais ações, com mais de uma', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(turmas: [turmaDeTeste(1201), turmaDeTeste(1100, ativa: false)]),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Trocar matrícula'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byTooltip('Trocar matrícula')).dx,
+        lessThan(tester.getTopLeft(find.byTooltip('Carteirinha')).dx),
+      );
+    });
   });
 }
