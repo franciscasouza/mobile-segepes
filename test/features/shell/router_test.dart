@@ -1,0 +1,78 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:segepes_app/data/models/sessao.dart';
+import 'package:segepes_app/features/auth/auth_controller.dart';
+import 'package:segepes_app/features/shell/router.dart';
+
+import '../../support/fake_auth_controller.dart';
+
+void main() {
+  const naoAutenticado = NaoAutenticado();
+  final precisaTrocar = PrecisaTrocarSenha(
+    sessaoDeTeste(deveTrocarSenha: true),
+  );
+  final aluno = Autenticado(sessaoDeTeste());
+  final professor = Autenticado(sessaoDeTeste(perfil: PerfilApp.professor));
+  final desconhecido = Autenticado(
+    sessaoDeTeste(perfil: PerfilApp.desconhecido),
+  );
+
+  group('redirecionar', () {
+    test('AuthCarregando vai para /carregando de qualquer rota', () {
+      expect(
+        redirecionar(const AuthCarregando(), '/aluno/boletim'),
+        '/carregando',
+      );
+      expect(redirecionar(const AuthCarregando(), '/login'), '/carregando');
+      expect(redirecionar(const AuthCarregando(), '/carregando'), isNull);
+    });
+
+    test('NaoAutenticado vai para /login', () {
+      expect(redirecionar(naoAutenticado, '/aluno/boletim'), '/login');
+      expect(redirecionar(naoAutenticado, '/carregando'), '/login');
+      expect(redirecionar(naoAutenticado, '/trocar-senha'), '/login');
+    });
+
+    test('NaoAutenticado já em /login fica', () {
+      expect(redirecionar(naoAutenticado, '/login'), isNull);
+    });
+
+    test('PrecisaTrocarSenha bloqueia tudo menos /trocar-senha', () {
+      expect(redirecionar(precisaTrocar, '/aluno/boletim'), '/trocar-senha');
+      expect(redirecionar(precisaTrocar, '/conta'), '/trocar-senha');
+      expect(redirecionar(precisaTrocar, '/login'), '/trocar-senha');
+      expect(redirecionar(precisaTrocar, '/carregando'), '/trocar-senha');
+      expect(redirecionar(precisaTrocar, '/trocar-senha'), isNull);
+    });
+
+    test('Autenticado(aluno) sai de /login, /trocar-senha e /carregando', () {
+      expect(redirecionar(aluno, '/login'), '/aluno/boletim');
+      expect(redirecionar(aluno, '/trocar-senha'), '/aluno/boletim');
+      expect(redirecionar(aluno, '/carregando'), '/aluno/boletim');
+    });
+
+    test('Autenticado(aluno) permanece nas rotas do aluno', () {
+      expect(redirecionar(aluno, '/aluno/boletim'), isNull);
+      expect(redirecionar(aluno, '/aluno/solicitacoes/nova'), isNull);
+      expect(redirecionar(aluno, '/aluno/disciplinas/3/conteudos'), isNull);
+      expect(redirecionar(aluno, '/notificacoes'), isNull);
+      expect(redirecionar(aluno, '/conta'), isNull);
+    });
+
+    test('Autenticado(aluno) em /professor volta ao boletim', () {
+      expect(redirecionar(aluno, '/professor'), '/aluno/boletim');
+    });
+
+    test('Autenticado(professor) vai para /professor', () {
+      expect(redirecionar(professor, '/aluno/boletim'), '/professor');
+      expect(redirecionar(professor, '/login'), '/professor');
+      expect(redirecionar(professor, '/carregando'), '/professor');
+      expect(redirecionar(professor, '/professor'), isNull);
+    });
+
+    test('perfil desconhecido volta ao /login (ramo defensivo)', () {
+      expect(redirecionar(desconhecido, '/aluno/boletim'), '/login');
+      expect(redirecionar(desconhecido, '/professor'), '/login');
+      expect(redirecionar(desconhecido, '/login'), isNull);
+    });
+  });
+}

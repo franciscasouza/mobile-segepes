@@ -1,0 +1,157 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/models/sessao.dart';
+import '../auth/auth_controller.dart';
+import 'aluno_shell.dart';
+import 'placeholders.dart';
+import 'professor_provisorio_page.dart';
+
+const rotaCarregando = '/carregando';
+const rotaLogin = '/login';
+const rotaTrocarSenha = '/trocar-senha';
+const rotaBoletim = '/aluno/boletim';
+const rotaProfessor = '/professor';
+
+/// Redirecionamento por estado de autenticação e perfil. Função pura: devolve
+/// a rota de destino, ou `null` para ficar onde está.
+String? redirecionar(AuthState estado, String local) {
+  String? ir(String destino) => local == destino ? null : destino;
+
+  return switch (estado) {
+    AuthCarregando() => ir(rotaCarregando),
+    NaoAutenticado() => ir(rotaLogin),
+    // Bloqueia qualquer outra rota até a senha ser trocada.
+    PrecisaTrocarSenha() => ir(rotaTrocarSenha),
+    Autenticado(:final sessao) => switch (sessao.contextoAtual.perfil) {
+      // Defensivo: o AuthController já não deixa chegar aqui (a mensagem do
+      // login vem de `NaoAutenticado.mensagem`).
+      PerfilApp.desconhecido => ir(rotaLogin),
+      PerfilApp.professor => ir(rotaProfessor),
+      PerfilApp.aluno =>
+        const {rotaLogin, rotaTrocarSenha, rotaCarregando}.contains(local) ||
+                local == rotaProfessor
+            ? rotaBoletim
+            : null,
+    },
+  };
+}
+
+final _raizKey = GlobalKey<NavigatorState>(debugLabel: 'raiz');
+
+/// Roteador do app. Reavalia o redirecionamento a cada mudança do
+/// `AuthState`. As páginas das Tasks 10-16 ainda são placeholders
+/// (`placeholders.dart`); cada tarefa troca a sua aqui.
+final routerProvider = Provider<GoRouter>((ref) {
+  final mudou = ValueNotifier<int>(0);
+  ref.listen(authControllerProvider, (_, _) => mudou.value++);
+
+  final router = GoRouter(
+    navigatorKey: _raizKey,
+    initialLocation: rotaCarregando,
+    refreshListenable: mudou,
+    redirect: (context, state) =>
+        redirecionar(ref.read(authControllerProvider), state.matchedLocation),
+    routes: [
+      GoRoute(
+        path: rotaCarregando,
+        builder: (_, _) =>
+            const Scaffold(body: Center(child: CircularProgressIndicator())),
+      ),
+      GoRoute(
+        path: rotaLogin,
+        builder: (_, _) => const PlaceholderPage('Entrar'),
+      ),
+      GoRoute(
+        path: rotaTrocarSenha,
+        builder: (_, _) => const PlaceholderPage('Trocar senha'),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => AlunoShell(
+          indiceAtual: shell.currentIndex,
+          aoSelecionar: (i) =>
+              shell.goBranch(i, initialLocation: i == shell.currentIndex),
+          child: shell,
+        ),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: rotaBoletim,
+                builder: (_, _) =>
+                    const PlaceholderPage('Boletim', comAppBar: false),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/aluno/frequencia',
+                builder: (_, _) =>
+                    const PlaceholderPage('Frequência', comAppBar: false),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/aluno/horario',
+                builder: (_, _) =>
+                    const PlaceholderPage('Horário', comAppBar: false),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/aluno/solicitacoes',
+                builder: (_, _) =>
+                    const PlaceholderPage('Solicitações', comAppBar: false),
+                routes: [
+                  // "nova" antes de ":id" para não ser lida como id.
+                  GoRoute(
+                    path: 'nova',
+                    parentNavigatorKey: _raizKey,
+                    builder: (_, _) =>
+                        const PlaceholderPage('Nova solicitação'),
+                  ),
+                  GoRoute(
+                    path: ':id',
+                    parentNavigatorKey: _raizKey,
+                    builder: (_, _) => const PlaceholderPage('Solicitação'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/aluno/disciplinas/:id/conteudos',
+        builder: (_, _) => const PlaceholderPage('Conteúdos'),
+      ),
+      GoRoute(
+        path: '/aluno/carteirinha',
+        builder: (_, _) => const PlaceholderPage('Carteirinha'),
+      ),
+      GoRoute(
+        path: '/notificacoes',
+        builder: (_, _) => const PlaceholderPage('Notificações'),
+      ),
+      GoRoute(
+        path: '/conta',
+        builder: (_, _) => const PlaceholderPage('Conta'),
+      ),
+      GoRoute(
+        path: rotaProfessor,
+        builder: (_, _) => const ProfessorProvisorioPage(),
+      ),
+    ],
+  );
+  ref.onDispose(() {
+    router.dispose();
+    mudou.dispose();
+  });
+  return router;
+});
