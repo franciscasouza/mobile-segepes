@@ -45,7 +45,7 @@ class AlunoShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final naoLidas = ref.watch(notificacoesNaoLidasProvider);
+    final naoLidas = _naoLidasVisiveis(ref.watch(notificacoesNaoLidasProvider));
     return Scaffold(
       appBar: AppBar(
         title: Text(_destinos[indiceAtual].rotulo),
@@ -60,11 +60,7 @@ class AlunoShell extends ConsumerWidget {
           ),
           IconButton(
             tooltip: 'Notificações',
-            icon: Badge(
-              isLabelVisible: naoLidas > 0,
-              label: Text('$naoLidas'),
-              child: const Icon(Icons.notifications_outlined),
-            ),
+            icon: _SeloNotificacoes(naoLidas),
             onPressed: () => context.push('/notificacoes'),
           ),
           IconButton(
@@ -87,6 +83,37 @@ class AlunoShell extends ConsumerWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Quantidade a mostrar no selo, ou `null` para não mostrar nada: enquanto a
+/// contagem carrega (inclusive depois de uma troca de sessão, para nunca
+/// exibir o número de outro usuário), com erro, ou sem não lidas. Atualizar a
+/// contagem (depois de ler uma notificação) mantém o número anterior até o
+/// novo chegar.
+int? _naoLidasVisiveis(AsyncValue<int> contagem) {
+  if (contagem.hasError) return null;
+  if (contagem.isLoading && !contagem.isRefreshing) return null;
+  final n = contagem.value;
+  return n == null || n <= 0 ? null : n;
+}
+
+/// Sino com o selo de não lidas (texto limitado a "99+") e rótulo acessível.
+class _SeloNotificacoes extends StatelessWidget {
+  const _SeloNotificacoes(this.naoLidas);
+
+  final int? naoLidas;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = naoLidas;
+    const icone = Icon(Icons.notifications_outlined);
+    if (n == null) return const Badge(isLabelVisible: false, child: icone);
+    return Semantics(
+      label: n == 1 ? '1 notificação não lida' : '$n notificações não lidas',
+      excludeSemantics: true,
+      child: Badge(label: Text(n > 99 ? '99+' : '$n'), child: icone),
     );
   }
 }
