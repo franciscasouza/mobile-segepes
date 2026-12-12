@@ -43,6 +43,44 @@ class _ContaPageState extends ConsumerState<ContaPage> {
   /// Ids com revogação em andamento.
   final Set<int> _revogando = <int>{};
 
+  /// Guardado para poder limpar avisos ao sair da tela (não se usa `context`
+  /// no `dispose`).
+  ScaffoldMessengerState? _messenger;
+
+  /// Se a sessão ainda é um `Autenticado` (lido por `listenManual`: `ref` não
+  /// pode ser usado no `dispose`).
+  bool _autenticado = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _autenticado = ref.read(authControllerProvider) is Autenticado;
+    ref.listenManual(authControllerProvider, (_, novo) {
+      _autenticado = novo is Autenticado;
+      // A sessão terminou: o roteador leva ao login e nenhuma mensagem desta
+      // tela pode ir junto.
+      if (!_autenticado) _messenger?.clearSnackBars();
+    });
+  }
+
+  /// Sair ou trocar de contexto em andamento: nada mais é disparado daqui e
+  /// nenhum aviso desta tela deve aparecer (a próxima tela é outra).
+  bool get _ocupado => _trocando || _saindo;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messenger = ScaffoldMessenger.maybeOf(context);
+  }
+
+  @override
+  void dispose() {
+    // Aviso desta tela não pode sobreviver até o login (o `ScaffoldMessenger`
+    // é do app inteiro).
+    if (!_autenticado) _messenger?.clearSnackBars();
+    super.dispose();
+  }
+
   void _voltar() {
     final router = GoRouter.of(context);
     if (router.canPop()) {
@@ -53,15 +91,21 @@ class _ContaPageState extends ConsumerState<ContaPage> {
   }
 
   /// Mostra [erro] uma vez, sem bloquear nada. Erros silenciosos (sessão
-  /// inválida, cancelado) não viram aviso: o roteador cuida deles.
-  void _avisar(ScaffoldMessengerState messenger, AppException erro) {
-    if (erro.erroSilencioso) return;
-    messenger
-      ..hideCurrentSnackBar()
+  /// inválida, cancelado) não viram aviso: o roteador cuida deles. Também não
+  /// avisa quando a sessão já não é um `Autenticado` ou quando sair/troca de
+  /// contexto está em andamento (a mensagem iria parar na tela seguinte);
+  /// [daTroca] marca o aviso da própria troca de contexto.
+  void _avisar(AppException erro, {bool daTroca = false}) {
+    if (!mounted || erro.erroSilencioso || _saindo) return;
+    if (_trocando && !daTroca) return;
+    if (!_autenticado) return;
+    _messenger
+      ?..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(mensagemDeErro(erro))));
   }
 
   Future<void> _atualizar() async {
+    if (_ocupado) return;
     ref
       ..invalidate(meProvider)
       ..invalidate(dispositivosProvider)
@@ -78,8 +122,8 @@ class _ContaPageState extends ConsumerState<ContaPage> {
   }
 
   Future<void> _trocarContexto(ContextoApp contexto) async {
-    if (_trocando || _saindo) return;
-    final messenger = ScaffoldMessenger.of(context);
+    if (_ocupado) return;
+    _messenger?.clearSnackBars();
     setState(() => _trocando = true);
     try {
       await ref.read(authControllerProvider.notifier).trocarContexto(contexto);
@@ -91,7 +135,7 @@ class _ContaPageState extends ConsumerState<ContaPage> {
       // aviso aqui seria uma segunda mensagem, contraditória.
       if (!erro.erroSilencioso &&
           ref.read(authControllerProvider) is Autenticado) {
-        _avisar(messenger, erro);
+        _avisar(erro, daTroca: true);
         if (erro.code == AppErrorCode.perfilNaoDisponivel) {
           ref.invalidate(meProvider);
         }
@@ -128,8 +172,7 @@ class _ContaPageState extends ConsumerState<ContaPage> {
 
   Future<void> _revogar(Dispositivo d, int indice) async {
     // O próprio aparelho não se revoga aqui: o caminho dele é "Sair".
-    if (d.ehEsteDispositivo || _revogando.contains(d.id)) return;
-    final messenger = ScaffoldMessenger.of(context);
+    if (d.ehEsteDispositivo || _revogando.contains(d.id) || _ocupado) return;
     final nome = (d.modelo ?? '').trim().isEmpty ? d.plataforma : d.modelo!;
     final ok = await _confirmar(
       titulo: 'Revogar acesso?',
@@ -138,19 +181,20 @@ class _ContaPageState extends ConsumerState<ContaPage> {
           'novamente.',
       acao: 'Revogar',
     );
-    if (!ok || !_revogando.add(d.id)) return;
+    if (!ok || _ocupado || !_revogando.add(d.id)) return;
     setState(() {});
     try {
       await ref.read(notificacoesRepositoryProvider).revogarDispositivo(d.id);
-      if (mounted) ref.invalidate(dispositivosProvider);
+      // Saindo, não se pede a lista de novo (já sem token).
+      if (mounted && !_saindo) ref.invalidate(dispositivosProvider);
     } on Object catch (e) {
       final erro = comoAppException(e);
       if (!mounted) return;
       if (erro.code == AppErrorCode.naoEncontrado) {
         // Já não existe: só atualiza a lista.
-        ref.invalidate(dispositivosProvider);
+        if (!_saindo) ref.invalidate(dispositivosProvider);
       } else {
-        _avisar(messenger, erro);
+        _avisar(erro);
       }
     } finally {
       _revogando.remove(d.id);
@@ -159,11 +203,11 @@ class _ContaPageState extends ConsumerState<ContaPage> {
   }
 
   Future<void> _alternar(String tipo, bool ativo) async {
-    final messenger = ScaffoldMessenger.of(context);
+    if (_ocupado) return;
     try {
       await ref.read(preferenciasProvider.notifier).definir(tipo, ativo);
     } on Object catch (e) {
-      if (mounted) _avisar(messenger, comoAppException(e));
+      _avisar(comoAppException(e));
     }
   }
 
@@ -174,10 +218,16 @@ class _ContaPageState extends ConsumerState<ContaPage> {
       texto: 'Você precisará entrar novamente neste aparelho.',
       acao: 'Sair',
     );
-    if (!ok) return;
+    if (!ok || _ocupado) return;
+    _messenger?.clearSnackBars();
     setState(() => _saindo = true);
     try {
       await ref.read(authControllerProvider.notifier).sair();
+    } on Object catch (e) {
+      // `sair()` não deveria lançar; se lançar, não vira erro solto: o botão
+      // volta e o usuário é avisado (só se ainda estiver autenticado).
+      _saindo = false;
+      _avisar(comoAppException(e));
     } finally {
       if (mounted) setState(() => _saindo = false);
     }
@@ -202,6 +252,8 @@ class _ContaPageState extends ConsumerState<ContaPage> {
       ),
       body: RefreshIndicator(
         onRefresh: _atualizar,
+        notificationPredicate: (n) =>
+            !_ocupado && defaultScrollNotificationPredicate(n),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(bottom: 24),
@@ -263,7 +315,7 @@ class _ContaPageState extends ConsumerState<ContaPage> {
     } else if (valor.hasError) {
       return ErrorView(
         comoAppException(valor.error!),
-        aoTentarDeNovo: aoTentarDeNovo,
+        aoTentarDeNovo: _ocupado ? null : aoTentarDeNovo,
       );
     }
     final dado = valor.value;
@@ -373,7 +425,7 @@ class _ContaPageState extends ConsumerState<ContaPage> {
               key: ValueKey('revogar-dispositivo-$i'),
               tooltip: 'Revogar acesso',
               icon: const Icon(Icons.phonelink_erase),
-              onPressed: _revogando.contains(d.id)
+              onPressed: _ocupado || _revogando.contains(d.id)
                   ? null
                   : () => _revogar(d, i),
             ),
@@ -394,7 +446,8 @@ class _ContaPageState extends ConsumerState<ContaPage> {
             key: ValueKey('preferencia-$i'),
             title: Text(rotuloDoTipoDePush(estado.itens[i].tipo)),
             value: estado.itens[i].ativo,
-            onChanged: estado.salvando.contains(estado.itens[i].tipo)
+            onChanged:
+                _ocupado || estado.salvando.contains(estado.itens[i].tipo)
                 ? null
                 : (v) => _alternar(estado.itens[i].tipo, v),
           ),

@@ -162,7 +162,8 @@ Future<ContaAberta> abrirConta(
     routes: [
       GoRoute(
         path: '/aluno/boletim',
-        pageBuilder: (_, _) => _pagina(const Text('tela do boletim')),
+        pageBuilder: (_, _) =>
+            _pagina(const Scaffold(body: Text('tela do boletim'))),
       ),
       GoRoute(
         path: '/conta',

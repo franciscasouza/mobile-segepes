@@ -802,4 +802,258 @@ void main() {
       await tester.pumpAndSettle();
     });
   });
+
+  group('durante sair e troca de contexto', () {
+    const offline =
+        'Sem conexão com a internet. Verifique sua rede e tente novamente.';
+
+    Future<void> iniciarSair(WidgetTester tester) async {
+      await tester.tap(find.widgetWithText(FilledButton, 'Sair'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Sair'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    FakeContaRepository repoCompleto() => FakeContaRepository()
+      ..aoListarDispositivos = (() async => [
+        dispositivo(7),
+        dispositivo(9, esteAparelho: true),
+      ])
+      ..aoListarPreferencias = (() async => preferenciasPadrao());
+
+    Future<void> confirmarRevogar(WidgetTester tester) async {
+      await tester.tap(_revogar(0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Revogar'));
+      await tester.pump();
+    }
+
+    testWidgets('falha de um interruptor que chega com sair em andamento: '
+        'sem aviso, nada no login', (tester) async {
+      final segura = Completer<void>();
+      final repo = repoCompleto()..aoDefinir = (_, _) => segura.future;
+      final c = await abrirConta(tester, repo: repo);
+
+      await tester.tap(_preferencia(0));
+      await tester.pump();
+      c.auth.segurarAcao = Completer<void>();
+      await iniciarSair(tester);
+
+      segura.completeError(erroApp(AppErrorCode.offline));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(SnackBar), findsNothing);
+
+      c.auth.segurarAcao!.complete();
+      await tester.pumpAndSettle();
+      c.router.go('/aluno/boletim');
+      await tester.pumpAndSettle();
+
+      expect(find.text('tela do boletim'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.text(offline), findsNothing);
+    });
+
+    testWidgets('falha de revogação que chega com sair em andamento: sem '
+        'aviso, nada no login', (tester) async {
+      final segura = Completer<void>();
+      final repo = repoCompleto()..aoRevogar = (_) => segura.future;
+      final c = await abrirConta(tester, repo: repo);
+
+      await confirmarRevogar(tester);
+      c.auth.segurarAcao = Completer<void>();
+      await iniciarSair(tester);
+
+      segura.completeError(erroApp(AppErrorCode.naoAutenticado));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(SnackBar), findsNothing);
+
+      c.auth.segurarAcao!.complete();
+      await tester.pumpAndSettle();
+      c.router.go('/aluno/boletim');
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SnackBar), findsNothing);
+      // Não pediu a lista de aparelhos de novo (sem token).
+      expect(repo.dispositivosChamadas, 1);
+    });
+
+    testWidgets('falha de um interruptor que chega com a troca de contexto '
+        'em andamento: sem aviso', (tester) async {
+      final segura = Completer<void>();
+      final repo = repoCompleto()..aoDefinir = (_, _) => segura.future;
+      final c = await abrirConta(
+        tester,
+        repo: repo,
+        me: _meCom([_escolaA, _escolaB]),
+      );
+
+      await tester.tap(_preferencia(0));
+      await tester.pump();
+      c.auth.segurarAcao = Completer<void>();
+      await tester.tap(_contexto(1));
+      await tester.pump();
+
+      segura.completeError(erroApp(AppErrorCode.offline));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byType(SnackBar), findsNothing);
+      c.auth.segurarAcao!.complete();
+      await tester.pumpAndSettle();
+    });
+
+    void controlesDesabilitados({
+      required String nome,
+      required Future<void> Function(WidgetTester, ContaAberta) iniciar,
+    }) {
+      testWidgets('$nome: revogar, interruptores, atualizar e tentar de '
+          'novo ficam desabilitados', (tester) async {
+        final repo = repoCompleto();
+        final c = await abrirConta(
+          tester,
+          repo: repo,
+          me: _meCom([_escolaA, _escolaB]),
+        );
+        c.auth.segurarAcao = Completer<void>();
+        await iniciar(tester, c);
+
+        expect(tester.widget<IconButton>(_revogar(0)).onPressed, isNull);
+        for (var i = 0; i < 3; i++) {
+          expect(_habilitada(tester, i), isFalse);
+        }
+        await tester.tap(_revogar(0), warnIfMissed: false);
+        await tester.tap(_preferencia(0), warnIfMissed: false);
+        await tester.pump();
+        expect(repo.revogados, isEmpty);
+        expect(repo.definidas, isEmpty);
+        expect(find.byType(AlertDialog), findsNothing);
+
+        await tester.fling(find.byType(ListView), const Offset(0, 400), 1500);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        expect(c.me.chamadas, 1);
+        expect(repo.dispositivosChamadas, 1);
+        expect(repo.preferenciasChamadas, 1);
+
+        c.auth.segurarAcao!.complete();
+        await tester.pumpAndSettle();
+      });
+
+      testWidgets('$nome: sem "Tentar novamente" no erro de uma seção', (
+        tester,
+      ) async {
+        final repo = FakeContaRepository()
+          ..aoListarPreferencias = (() async =>
+              throw erroApp(AppErrorCode.offline));
+        final c = await abrirConta(
+          tester,
+          repo: repo,
+          me: _meCom([_escolaA, _escolaB]),
+        );
+        expect(find.text('Tentar novamente'), findsOneWidget);
+        c.auth.segurarAcao = Completer<void>();
+        await iniciar(tester, c);
+
+        expect(find.text('Tentar novamente'), findsNothing);
+
+        c.auth.segurarAcao!.complete();
+        await tester.pumpAndSettle();
+      });
+    }
+
+    controlesDesabilitados(
+      nome: 'sair em andamento',
+      iniciar: (tester, c) => iniciarSair(tester),
+    );
+    controlesDesabilitados(
+      nome: 'troca de contexto em andamento',
+      iniciar: (tester, c) async {
+        await tester.tap(_contexto(1));
+        await tester.pump();
+      },
+    );
+
+    testWidgets('aviso já visível some quando sair começa', (tester) async {
+      final repo = repoCompleto()
+        ..aoDefinir = (_, _) async => throw erroApp(AppErrorCode.offline);
+      final c = await abrirConta(tester, repo: repo);
+      await tester.tap(_preferencia(0));
+      await tester.pumpAndSettle();
+      expect(find.text(offline), findsOneWidget);
+
+      c.auth.segurarAcao = Completer<void>();
+      await iniciarSair(tester);
+      await tester.pump();
+
+      expect(find.byType(SnackBar), findsNothing);
+      c.auth.segurarAcao!.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('aviso já visível some quando a troca de contexto começa', (
+      tester,
+    ) async {
+      final repo = repoCompleto()
+        ..aoDefinir = (_, _) async => throw erroApp(AppErrorCode.offline);
+      final c = await abrirConta(
+        tester,
+        repo: repo,
+        me: _meCom([_escolaA, _escolaB]),
+      );
+      await tester.tap(_preferencia(0));
+      await tester.pumpAndSettle();
+      expect(find.text(offline), findsOneWidget);
+
+      c.auth.segurarAcao = Completer<void>();
+      await tester.tap(_contexto(1));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.byType(SnackBar), findsNothing);
+      c.auth.segurarAcao!.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('sair da tela com a sessão encerrada limpa os avisos', (
+      tester,
+    ) async {
+      final repo = repoCompleto()
+        ..aoDefinir = (_, _) async => throw erroApp(AppErrorCode.offline);
+      final c = await abrirConta(tester, repo: repo);
+      await tester.tap(_preferencia(0));
+      await tester.pumpAndSettle();
+      expect(find.text(offline), findsOneWidget);
+
+      c.auth.definir(const NaoAutenticado(mensagem: 'Sua sessão expirou.'));
+      c.router.go('/aluno/boletim');
+      await tester.pumpAndSettle();
+
+      expect(find.text('tela do boletim'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('sair() que lança: não vira erro solto, o botão volta e '
+        'avisa uma vez', (tester) async {
+      final c = await abrirConta(tester);
+      c.auth.erroNoSair = StateError('inesperado');
+
+      await iniciarSair(tester);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Sair'))
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        find.text('Não foi possível concluir a operação. Tente novamente.'),
+        findsOneWidget,
+      );
+    });
+  });
 }

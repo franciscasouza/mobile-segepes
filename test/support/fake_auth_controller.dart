@@ -50,6 +50,10 @@ class FakeAuthController extends AuthController {
   /// terminar (para testar o estado "em andamento").
   Completer<void>? segurarAcao;
 
+  /// Se definido, `sair` lança isto (depois de contar a chamada e esperar
+  /// [segurarAcao]), sem mudar o estado.
+  Object? erroNoSair;
+
   /// Chamadas de `entrar` (CPF só com dígitos, como a tela envia).
   final List<({String cpf, String senha})> entrarChamadas = [];
 
@@ -112,6 +116,8 @@ class FakeAuthController extends AuthController {
   Future<void> sair() async {
     sairChamadas++;
     await segurarAcao?.future;
+    final erro = erroNoSair;
+    if (erro != null) throw erro;
     state = const NaoAutenticado();
   }
 
