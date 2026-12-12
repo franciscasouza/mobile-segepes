@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:segepes_app/core/errors/app_exception.dart';
 import 'package:segepes_app/data/models/sessao.dart';
 import 'package:segepes_app/features/auth/auth_controller.dart';
@@ -44,8 +46,54 @@ class FakeAuthController extends AuthController {
   AppException? erroNaTroca;
   AuthState? estadoNaFalhaDaTroca;
 
+  /// Chamadas de `entrar` (CPF só com dígitos, como a tela envia).
+  final List<({String cpf, String senha})> entrarChamadas = [];
+
+  /// Se definido, `entrar` lança isto. Se [estadoNaFalhaDoLogin] também
+  /// estiver definido, o estado muda para ele ANTES de lançar (modela
+  /// `credenciaisInvalidas`/`perfilNaoDisponivel` do controlador real:
+  /// `NaoAutenticado(mensagem)` + `AppException`).
+  AppException? erroNoLogin;
+  AuthState? estadoNaFalhaDoLogin;
+
+  /// Se definido, `entrar` e `trocarSenha` esperam por ele antes de
+  /// terminar (para testar o estado "enviando").
+  Completer<void>? segurar;
+
+  final List<({String atual, String nova, String confirmar})>
+  trocarSenhaChamadas = [];
+  AppException? erroNaTrocaDeSenha;
+
   @override
   AuthState build() => inicial;
+
+  @override
+  Future<void> entrar({required String cpf, required String senha}) async {
+    entrarChamadas.add((cpf: cpf, senha: senha));
+    await segurar?.future;
+    final erro = erroNoLogin;
+    if (erro != null) {
+      final novo = estadoNaFalhaDoLogin;
+      if (novo != null) state = novo;
+      throw erro;
+    }
+  }
+
+  @override
+  Future<void> trocarSenha({
+    required String senhaAtual,
+    required String novaSenha,
+    required String confirmar,
+  }) async {
+    trocarSenhaChamadas.add((
+      atual: senhaAtual,
+      nova: novaSenha,
+      confirmar: confirmar,
+    ));
+    await segurar?.future;
+    final erro = erroNaTrocaDeSenha;
+    if (erro != null) throw erro;
+  }
 
   void definir(AuthState novo) => state = novo;
 

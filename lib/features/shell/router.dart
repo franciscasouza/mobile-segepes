@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/ui/loading_view.dart';
 import '../../data/models/sessao.dart';
 import '../auth/auth_controller.dart';
+import '../auth/login_page.dart';
+import '../auth/trocar_senha_page.dart';
 import 'aluno_shell.dart';
 import 'placeholders.dart';
 import 'professor_provisorio_page.dart';
@@ -42,7 +44,7 @@ String? redirecionar(AuthState estado, String local) {
 final _raizKey = GlobalKey<NavigatorState>(debugLabel: 'raiz');
 
 /// Roteador do app. Reavalia o redirecionamento a cada mudança do
-/// `AuthState`. As páginas das Tasks 10-16 ainda são placeholders
+/// `AuthState`. As páginas das Tasks 11-16 ainda são placeholders
 /// (`placeholders.dart`); cada tarefa troca a sua aqui.
 final routerProvider = Provider<GoRouter>((ref) {
   final mudou = ValueNotifier<int>(0);
@@ -59,13 +61,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: rotaCarregando,
         builder: (_, _) => const Scaffold(body: LoadingView()),
       ),
-      GoRoute(
-        path: rotaLogin,
-        builder: (_, _) => const PlaceholderPage('Entrar'),
-      ),
+      GoRoute(path: rotaLogin, builder: (_, _) => const LoginPage()),
       GoRoute(
         path: rotaTrocarSenha,
-        builder: (_, _) => const PlaceholderPage('Trocar senha'),
+        builder: (_, _) => const TrocarSenhaPage(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AlunoShell(
