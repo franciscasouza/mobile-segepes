@@ -10,6 +10,7 @@ import 'package:segepes_app/data/models/aluno_conteudo.dart';
 import 'package:segepes_app/data/models/aluno_frequencia.dart';
 import 'package:segepes_app/data/models/aluno_horario.dart';
 import 'package:segepes_app/data/models/aluno_turma.dart';
+import 'package:segepes_app/data/models/solicitacao.dart';
 import 'package:segepes_app/data/repositories/aluno_repository.dart';
 
 /// JSON de `test/fixtures/<nome>` (valores fictícios copiados do guia).
@@ -97,6 +98,33 @@ class FakeAlunoRepository extends Fake implements AlunoRepository {
 
   int fotoChamadas = 0;
 
+  // Solicitações (sem cache): cada operação delega a um callback do teste.
+  Future<List<TipoDocumento>> Function() aoBuscarTipos = () async => [];
+  Future<List<SolicitacaoResumo>> Function() aoBuscarSolicitacoes = () async =>
+      [];
+  Future<SolicitacaoResumo> Function(NovaSolicitacao n) aoCriarSolicitacao = (
+    _,
+  ) async => throw StateError('aoCriarSolicitacao não definido');
+  Future<SolicitacaoDetalhe> Function(int id) aoBuscarSolicitacao = (_) async =>
+      SolicitacaoDetalhe.fromJson(fixtureJson('solicitacao_detalhe.json'));
+  Future<void> Function(int id, String texto) aoEnviarMensagem = (
+    _,
+    _,
+  ) async {};
+  Future<void> Function(int id) aoCancelar = (_) async {};
+  Future<File> Function(int id) aoBaixar = (id) async =>
+      File('/tmp/solicitacao_teste_$id.pdf');
+
+  int tiposChamadas = 0;
+  int solicitacoesChamadas = 0;
+
+  /// Corpo (`toJson`) de cada criação, na ordem.
+  final List<Map<String, dynamic>> criarChamadas = [];
+  final List<int> detalheChamadas = [];
+  final List<(int, String)> mensagensEnviadas = [];
+  final List<int> cancelamentos = [];
+  final List<int> baixarChamadas = [];
+
   @override
   Future<Loaded<List<TurmaAluno>>> turmas() {
     turmasChamadas++;
@@ -140,5 +168,47 @@ class FakeAlunoRepository extends Fake implements AlunoRepository {
   Future<Uint8List> foto() {
     fotoChamadas++;
     return aoBuscarFoto();
+  }
+
+  @override
+  Future<List<TipoDocumento>> tiposDocumento() {
+    tiposChamadas++;
+    return aoBuscarTipos();
+  }
+
+  @override
+  Future<List<SolicitacaoResumo>> solicitacoes() {
+    solicitacoesChamadas++;
+    return aoBuscarSolicitacoes();
+  }
+
+  @override
+  Future<SolicitacaoResumo> criarSolicitacao(NovaSolicitacao n) {
+    criarChamadas.add(n.toJson());
+    return aoCriarSolicitacao(n);
+  }
+
+  @override
+  Future<SolicitacaoDetalhe> solicitacao(int id) {
+    detalheChamadas.add(id);
+    return aoBuscarSolicitacao(id);
+  }
+
+  @override
+  Future<void> enviarMensagem(int id, String texto) {
+    mensagensEnviadas.add((id, texto));
+    return aoEnviarMensagem(id, texto);
+  }
+
+  @override
+  Future<void> cancelarSolicitacao(int id) {
+    cancelamentos.add(id);
+    return aoCancelar(id);
+  }
+
+  @override
+  Future<File> baixarArquivo(int id) {
+    baixarChamadas.add(id);
+    return aoBaixar(id);
   }
 }

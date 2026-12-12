@@ -12,6 +12,11 @@ import '../aluno/carteirinha/carteirinha_page.dart';
 import '../aluno/conteudos/conteudos_page.dart';
 import '../aluno/frequencia/frequencia_page.dart';
 import '../aluno/horario/horario_page.dart';
+import '../aluno/solicitacoes/nova_solicitacao_page.dart';
+import '../aluno/solicitacoes/solicitacao_detalhe_page.dart';
+import '../aluno/solicitacoes/solicitacoes_page.dart';
+import '../aluno/solicitacoes/solicitacoes_providers.dart'
+    show rotaSolicitacoes;
 import 'aluno_shell.dart';
 import 'placeholders.dart';
 import 'professor_provisorio_page.dart';
@@ -49,7 +54,7 @@ String? redirecionar(AuthState estado, String local) {
 final _raizKey = GlobalKey<NavigatorState>(debugLabel: 'raiz');
 
 /// Roteador do app. Reavalia o redirecionamento a cada mudança do
-/// `AuthState`. As páginas das Tasks 14-16 ainda são placeholders
+/// `AuthState`. As páginas das Tasks 15-16 ainda são placeholders
 /// (`placeholders.dart`); cada tarefa troca a sua aqui.
 final routerProvider = Provider<GoRouter>((ref) {
   final mudou = ValueNotifier<int>(0);
@@ -106,21 +111,19 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/aluno/solicitacoes',
-                builder: (_, _) =>
-                    const PlaceholderPage('Solicitações', comAppBar: false),
+                path: rotaSolicitacoes,
+                builder: (_, _) => const SolicitacoesPage(),
                 routes: [
                   // "nova" antes de ":id" para não ser lida como id.
                   GoRoute(
                     path: 'nova',
                     parentNavigatorKey: _raizKey,
-                    builder: (_, _) =>
-                        const PlaceholderPage('Nova solicitação'),
+                    builder: (_, _) => const NovaSolicitacaoPage(),
                   ),
                   GoRoute(
                     path: ':id',
                     parentNavigatorKey: _raizKey,
-                    builder: (_, _) => const PlaceholderPage('Solicitação'),
+                    builder: (_, state) => SolicitacaoDetalhePage.daRota(state),
                   ),
                 ],
               ),
