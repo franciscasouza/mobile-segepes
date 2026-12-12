@@ -1,0 +1,10 @@
+{
+  "nome": "Nome Exemplo",
+  "cpfMascarado": "***.***.***-00",
+  "contextoAtual": { "instituicaoId": 7, "nomeInstituicao": "Escola X", "perfil": "Aluno" },
+  "contextosDisponiveis": [
+    { "instituicaoId": 7, "nomeInstituicao": "Escola X", "perfil": "Professor" },
+    { "instituicaoId": 7, "nomeInstituicao": "Escola X", "perfil": "Aluno" }
+  ],
+  "deveTrocarSenha": false
+}

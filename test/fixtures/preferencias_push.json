@@ -1,0 +1,5 @@
+[
+  { "tipo": "SolicitacaoAtualizada", "ativo": true },
+  { "tipo": "NotaLancada", "ativo": false },
+  { "tipo": "AvisoInstitucional", "ativo": true }
+]

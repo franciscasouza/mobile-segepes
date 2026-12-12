@@ -1,0 +1,4 @@
+[
+  { "id": 1, "plataforma": "Android", "modelo": "Modelo X", "versaoApp": "1.0.0", "ultimoAcessoEm": "2026-12-12T03:00:00Z", "ehEsteDispositivo": true },
+  { "id": 2, "plataforma": "Ios", "modelo": null, "versaoApp": null, "ultimoAcessoEm": null, "ehEsteDispositivo": false }
+]

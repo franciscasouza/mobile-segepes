@@ -1,0 +1,25 @@
+{
+  "itens": [
+    {
+      "id": 42,
+      "titulo": "Nota lançada",
+      "mensagem": "Uma nota foi lançada em uma disciplina.",
+      "data": "2026-12-11T21:30:00",
+      "lida": false,
+      "tipo": "Info",
+      "entidadeRelacionadaId": 123,
+      "entidadeRelacionadaTipo": "Nota"
+    },
+    {
+      "id": 41,
+      "titulo": "Aviso geral",
+      "mensagem": "Texto do aviso.",
+      "data": "2026-12-10T08:05:00",
+      "lida": true,
+      "tipo": "Aviso",
+      "entidadeRelacionadaId": null,
+      "entidadeRelacionadaTipo": null
+    }
+  ],
+  "proximoAntesDeId": 41
+}

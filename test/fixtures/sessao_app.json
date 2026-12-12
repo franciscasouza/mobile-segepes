@@ -1,0 +1,10 @@
+{
+  "accessToken": "...", "accessTokenExpiraEm": "2026-12-12T03:15:00Z",
+  "refreshToken": "...", "refreshTokenExpiraEm": "2027-01-11T03:00:00Z",
+  "deveTrocarSenha": false,
+  "contextoAtual": { "instituicaoId": 7, "nomeInstituicao": "Escola X", "perfil": "Professor" },
+  "contextosDisponiveis": [
+    { "instituicaoId": 7, "nomeInstituicao": "Escola X", "perfil": "Professor" },
+    { "instituicaoId": 7, "nomeInstituicao": "Escola X", "perfil": "Aluno" }
+  ]
+}
