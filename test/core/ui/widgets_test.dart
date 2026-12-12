@@ -143,10 +143,12 @@ void main() {
       }
     });
 
-    testWidgets('cancelado e sessaoInvalida não mostram nada', (tester) async {
+    testWidgets('cancelado, sessaoInvalida e senhaTrocaObrigatoria não '
+        'mostram nada', (tester) async {
       for (final code in [
         AppErrorCode.cancelado,
         AppErrorCode.sessaoInvalida,
+        AppErrorCode.senhaTrocaObrigatoria,
       ]) {
         await tester.pumpWidget(
           _app(ErrorView(_erro(code), aoTentarDeNovo: () {})),
@@ -156,11 +158,14 @@ void main() {
       }
     });
 
-    test('erroSilencioso: só cancelado e sessaoInvalida', () {
+    test('erroSilencioso: só cancelado, sessaoInvalida e '
+        'senhaTrocaObrigatoria', () {
       for (final code in AppErrorCode.values) {
         expect(
           _erro(code).erroSilencioso,
-          code == AppErrorCode.cancelado || code == AppErrorCode.sessaoInvalida,
+          code == AppErrorCode.cancelado ||
+              code == AppErrorCode.sessaoInvalida ||
+              code == AppErrorCode.senhaTrocaObrigatoria,
           reason: code.name,
         );
       }

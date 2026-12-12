@@ -50,6 +50,12 @@ FakeResponse _naoAutenticado() => FakeResponse.json(401, {
   'message': 'x',
 });
 
+FakeResponse _senhaTroca() => FakeResponse.json(403, {
+  'success': false,
+  'code': 'SENHA_TROCA_OBRIGATORIA',
+  'message': 'x',
+});
+
 FakeResponse _sessaoInvalida() => FakeResponse.json(401, {
   'success': false,
   'code': 'SESSAO_INVALIDA',
@@ -79,6 +85,7 @@ class _Harness {
         return authApi.refresh(refreshToken: rt, instalacaoId: inst);
       },
       onSessionExpired: () => expirou++,
+      onSenhaTrocaObrigatoria: () => senhaTroca++,
       delay: (d) async => esperas.add(d),
     );
     if (comSessao) pronto = sessions.save(_sessao());
@@ -90,6 +97,7 @@ class _Harness {
   late final Dio dio;
   Future<void> pronto = Future<void>.value();
   int expirou = 0;
+  int senhaTroca = 0;
   final List<String> refreshTokensUsados = [];
   final List<Duration> esperas = [];
 
@@ -639,5 +647,79 @@ void main() {
         expect(h.expirou, 0);
       },
     );
+  });
+
+  group('403 SENHA_TROCA_OBRIGATORIA', () {
+    test(
+      'requisicoes_concorrentes_avisam_uma_vez_e_o_403_chega_ao_chamador',
+      () async {
+        final todasSairam = Completer<void>();
+        var saidas = 0;
+        final h = _Harness(
+          {'GET aluno/x': List.generate(3, (_) => _senhaTroca())},
+          aoRequisitar: (h, o) async {
+            if (++saidas == 3) todasSairam.complete();
+            await todasSairam.future;
+          },
+        );
+        await h.pronto;
+        final rs = await Future.wait([
+          h.dio.get<dynamic>('aluno/x'),
+          h.dio.get<dynamic>('aluno/x'),
+          h.dio.get<dynamic>('aluno/x'),
+        ]);
+        expect(rs.map((r) => r.statusCode), [403, 403, 403]);
+        expect(
+          mapError(statusCode: 403, body: decodeBody(rs.first)).code,
+          AppErrorCode.senhaTrocaObrigatoria,
+        );
+        expect(h.senhaTroca, 1);
+        expect(h.expirou, 0);
+        expect(h.adapter.calls('POST auth/refresh'), 0);
+        expect(await h.sessions.load(), isNotNull);
+      },
+    );
+
+    test('nova_sessao_com_403_avisa_de_novo', () async {
+      // Depois da troca de senha (token novo), outro 403 volta a avisar.
+      final h = _Harness({
+        'GET aluno/x': [_senhaTroca(), _senhaTroca(), _senhaTroca()],
+      });
+      await h.get('aluno/x');
+      await h.get('aluno/x');
+      expect(h.senhaTroca, 1);
+      await h.sessions.save(_sessao(access: 'access-nova'));
+      await h.get('aluno/x');
+      expect(h.senhaTroca, 2);
+    });
+
+    test('requisicao_skipAuth_com_403_nao_avisa', () async {
+      final h = _Harness({
+        'POST auth/login': [_senhaTroca()],
+      });
+      await h.pronto;
+      final r = await h.dio.post<dynamic>(
+        'auth/login',
+        data: const <String, Object?>{},
+        options: Options(extra: {'skipAuth': true}),
+      );
+      expect(r.statusCode, 403);
+      expect(h.senhaTroca, 0);
+    });
+
+    test('outro_403_nao_avisa', () async {
+      final h = _Harness({
+        'GET aluno/x': [
+          FakeResponse.json(403, {
+            'success': false,
+            'code': 'PERFIL_NAO_DISPONIVEL_NO_APP',
+            'message': 'x',
+          }),
+        ],
+      });
+      final r = await h.get('aluno/x');
+      expect(r.statusCode, 403);
+      expect(h.senhaTroca, 0);
+    });
   });
 }

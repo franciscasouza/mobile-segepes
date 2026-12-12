@@ -292,6 +292,39 @@ class AuthController extends Notifier<AuthState> {
     unawaited(_rodarGanchos());
   }
 
+  /// Chamado pelo interceptor quando o servidor responde
+  /// `403 SENHA_TROCA_OBRIGATORIA` no meio da sessão (por exemplo, a senha
+  /// expirou num login pelo site). Só age em [Autenticado]: leva a
+  /// [PrecisaTrocarSenha] com a sessão guardada, sem chamar a API e sem
+  /// limpar o cache (é o mesmo usuário). Nos demais estados é no-op, então
+  /// um segundo `403` não muda nada.
+  Future<void> senhaTrocaExigida() async {
+    if (state is! Autenticado) return;
+    final epoca = _epoca;
+    final SessaoApp? guardada;
+    try {
+      guardada = await ref.read(sessionStoreProvider).load();
+    } catch (_) {
+      return;
+    }
+    if (guardada == null || epoca != _epoca || state is! Autenticado) return;
+    _definir(
+      PrecisaTrocarSenha(
+        guardada.deveTrocarSenha
+            ? guardada
+            : SessaoApp(
+                accessToken: guardada.accessToken,
+                accessTokenExpiraEm: guardada.accessTokenExpiraEm,
+                refreshToken: guardada.refreshToken,
+                refreshTokenExpiraEm: guardada.refreshTokenExpiraEm,
+                deveTrocarSenha: true,
+                contextoAtual: guardada.contextoAtual,
+                contextosDisponiveis: guardada.contextosDisponiveis,
+              ),
+      ),
+    );
+  }
+
   /// `SESSAO_INVALIDA` sem o interceptor ter avisado: apaga e expira.
   Future<void> _encerrarPorExpiracao({
     String mensagem = mensagemSessaoExpirada,

@@ -9,8 +9,8 @@ String _doServidor(AppException e, String padrao) =>
     e.message.trim().isEmpty ? padrao : e.message;
 
 /// Texto exibível para [e]. Chame só depois de checar
-/// [AppExceptionUi.erroSilencioso]: `cancelado` e `sessaoInvalida` não devem
-/// virar mensagem na tela. Usa a `message` do servidor só onde o guia manda
+/// [AppExceptionUi.erroSilencioso]: `cancelado`, `sessaoInvalida` e
+/// `senhaTrocaObrigatoria` não devem virar mensagem na tela. Usa a `message` do servidor só onde o guia manda
 /// (requisição inválida, perfil indisponível, manutenção); no resto, texto
 /// genérico em pt-BR.
 String mensagemDeErro(AppException e) => switch (e.code) {
@@ -43,12 +43,16 @@ String mensagemDeErro(AppException e) => switch (e.code) {
 
 extension AppExceptionUi on AppException {
   /// `true` quando a tela NÃO deve mostrar erro: `cancelado` (contexto mudou
-  /// no meio da operação) e `sessaoInvalida` (quem cuida é o `AuthState` e o
-  /// roteador, que levam ao login). Telas que tratam a exceção por conta
+  /// no meio da operação), `sessaoInvalida` (quem cuida é o `AuthState` e o
+  /// roteador, que levam ao login) e `senhaTrocaObrigatoria` (o interceptor
+  /// leva o `AuthState` a `PrecisaTrocarSenha` e o roteador abre a troca de
+  /// senha, que já explica o motivo). Telas que tratam a exceção por conta
   /// própria (snackbar, diálogo) devem checar isto antes de exibir
   /// [mensagemDeErro].
   bool get erroSilencioso =>
-      code == AppErrorCode.cancelado || code == AppErrorCode.sessaoInvalida;
+      code == AppErrorCode.cancelado ||
+      code == AppErrorCode.sessaoInvalida ||
+      code == AppErrorCode.senhaTrocaObrigatoria;
 
   /// Repetir a mesma chamada pode dar certo: só falhas transitórias. Nunca
   /// para erro de requisição (`400`), permissão, perfil, `404`, credenciais,

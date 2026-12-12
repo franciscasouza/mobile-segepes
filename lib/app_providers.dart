@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -52,7 +54,8 @@ final authApiProvider = Provider<AuthApi>(
 );
 
 /// Dio autenticado. A sessão expirada (refresh recusado) chega ao
-/// `AuthController.sessaoExpirou`; a leitura é preguiçosa (no callback) para
+/// `AuthController.sessaoExpirou` e o `403 SENHA_TROCA_OBRIGATORIA` ao
+/// `AuthController.senhaTrocaExigida`; a leitura é preguiçosa (no callback) para
 /// não criar dependência circular com o controlador.
 final authedDioProvider = Provider<Dio>(
   (ref) => buildAuthedDio(
@@ -63,6 +66,9 @@ final authedDioProvider = Provider<Dio>(
         .refresh(refreshToken: refreshToken, instalacaoId: instalacaoId),
     onSessionExpired: () =>
         ref.read(authControllerProvider.notifier).sessaoExpirou(),
+    onSenhaTrocaObrigatoria: () => unawaited(
+      ref.read(authControllerProvider.notifier).senhaTrocaExigida(),
+    ),
     adapter: ref.read(httpAdapterProvider),
   ),
 );

@@ -134,7 +134,8 @@ Dio buildRawDio({required String baseUrl, HttpClientAdapter? adapter}) {
 }
 
 /// Dio das chamadas autenticadas: Bearer da sessão guardada e refresh
-/// serializado em `401 NAO_AUTENTICADO`.
+/// serializado em `401 NAO_AUTENTICADO`. [onSenhaTrocaObrigatoria] é avisado
+/// (uma vez por sessão) quando o servidor exige trocar a senha no meio dela.
 ///
 /// Respostas fora de 2xx chegam como [Response] (use `decodeBody` + `mapError`),
 /// exceto o resultado terminal de autenticação e falhas de transporte, que são
@@ -145,6 +146,7 @@ Dio buildAuthedDio({
   required SessionStore sessions,
   required RefreshFn refresh,
   required void Function() onSessionExpired,
+  void Function()? onSenhaTrocaObrigatoria,
   HttpClientAdapter? adapter,
   Future<void> Function(Duration)? delay,
 }) {
@@ -158,6 +160,7 @@ Dio buildAuthedDio({
         sessions: sessions,
         refresh: refresh,
         onSessionExpired: onSessionExpired,
+        onSenhaTrocaObrigatoria: onSenhaTrocaObrigatoria,
         retryDio: retryDio,
         delay: delay ?? defaultRefreshDelay,
       ),

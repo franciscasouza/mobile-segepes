@@ -30,6 +30,9 @@ Future<void> defaultRefreshDelay(Duration d) => Future<void>.delayed(d);
 ///   interceptor). Um `401` tardio de uma sessão anterior (logout seguido de
 ///   novo login) é rejeitado com `cancelado` (silencioso), sem tocar na
 ///   sessão nova e sem usar o token dela.
+/// - `403 SENHA_TROCA_OBRIGATORIA` (sessão em que o servidor passou a exigir
+///   a troca de senha): avisa [onSenhaTrocaObrigatoria] uma vez por access
+///   token e entrega o `403` ao chamador, como as demais respostas.
 /// - Falha de transporte no refresh: uma nova tentativa com o MESMO refresh
 ///   token, depois de [delay]; se falhar de novo, `offline` sem apagar a
 ///   sessão. `5xx`, `429` e `503` no refresh também mantêm a sessão.
@@ -44,6 +47,7 @@ class AuthInterceptor extends Interceptor {
     required this._sessions,
     required this._refresh,
     required this._onSessionExpired,
+    this._onSenhaTrocaObrigatoria,
     required this._retryDio,
     this._delay = defaultRefreshDelay,
     this._refreshRetryDelay = const Duration(seconds: 2),
@@ -63,6 +67,12 @@ class AuthInterceptor extends Interceptor {
   final SessionStore _sessions;
   final RefreshFn _refresh;
   final void Function() _onSessionExpired;
+  final void Function()? _onSenhaTrocaObrigatoria;
+
+  /// Access token do último aviso de senha obrigatória: várias requisições
+  /// recusadas juntas avisam uma vez; uma sessão nova (token novo) avisa de
+  /// novo.
+  String? _senhaTrocaAvisadaPara;
 
   /// Dio SEM este interceptor (repetições não passam de novo por aqui).
   final Dio _retryDio;
@@ -122,7 +132,12 @@ class AuthInterceptor extends Interceptor {
   /// Devolve a [Response] a seguir ou o [DioException] a rejeitar.
   Future<Object> _processar(Response<dynamic> response) async {
     final options = response.requestOptions;
-    if (response.statusCode != 401 || _skipAuth(options)) return response;
+    if (_skipAuth(options)) return response;
+    if (response.statusCode == 403) {
+      _avisarSeSenhaTroca(response);
+      return response;
+    }
+    if (response.statusCode != 401) return response;
 
     final erro = mapError(statusCode: 401, body: decodeBody(response));
     final enviado = _bearer(options);
@@ -160,6 +175,15 @@ class AuthInterceptor extends Interceptor {
     } on DioException catch (e) {
       return mapTransportError(e);
     }
+  }
+
+  void _avisarSeSenhaTroca(Response<dynamic> response) {
+    final erro = mapError(statusCode: 403, body: decodeBody(response));
+    if (erro.code != AppErrorCode.senhaTrocaObrigatoria) return;
+    final enviado = _bearer(response.requestOptions);
+    if (enviado == null || enviado == _senhaTrocaAvisadaPara) return;
+    _senhaTrocaAvisadaPara = enviado;
+    _onSenhaTrocaObrigatoria?.call();
   }
 
   /// Token a usar na repetição, depois de garantir que o par novo foi salvo.

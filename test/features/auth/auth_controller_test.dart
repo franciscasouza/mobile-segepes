@@ -668,6 +668,80 @@ void main() {
     });
   });
 
+  group('senhaTrocaExigida (403 no meio da sessão)', () {
+    test('de_Autenticado_vai_para_PrecisaTrocarSenha_sem_ganchos', () async {
+      await guardar(_sessao());
+      meApi.onMe = () async => _me();
+      await controller().restaurar();
+      expect(estado(), isA<Autenticado>());
+      meApi.chamadas.clear();
+      log.clear();
+
+      await controller().senhaTrocaExigida();
+
+      final s = estado();
+      expect(s, isA<PrecisaTrocarSenha>());
+      final sessao = (s as PrecisaTrocarSenha).sessao;
+      expect(sessao.deveTrocarSenha, isTrue);
+      expect(sessao.accessToken, 'access-1');
+      // Mesmo usuário: nada de limpar cache, chamar a API ou apagar sessão.
+      expect(log, isEmpty);
+      expect(meApi.chamadas, isEmpty);
+      expect(await container.read(sessionStoreProvider).load(), isNotNull);
+    });
+
+    test('depois_de_trocar_a_senha_volta_ao_fluxo_normal', () async {
+      await guardar(_sessao());
+      meApi.onMe = () async => _me();
+      await controller().restaurar();
+      await controller().senhaTrocaExigida();
+      meApi.onTrocarSenha = (_, _, _) async => _sessao(access: 'access-2');
+
+      await controller().trocarSenha(
+        senhaAtual: 'a',
+        novaSenha: 'b',
+        confirmar: 'b',
+      );
+
+      final s = estado();
+      expect(s, isA<Autenticado>());
+      expect((s as Autenticado).sessao.accessToken, 'access-2');
+    });
+
+    test('ja_em_PrecisaTrocarSenha_e_no_op', () async {
+      await guardar(_sessao(deveTrocarSenha: true));
+      meApi.onMe = () async => _me(deveTrocarSenha: true);
+      await controller().restaurar();
+      expect(estado(), isA<PrecisaTrocarSenha>());
+      final mudancas = <AuthState>[];
+      container.listen(authControllerProvider, (_, n) => mudancas.add(n));
+
+      await controller().senhaTrocaExigida();
+
+      expect(mudancas, isEmpty);
+    });
+
+    test('de_NaoAutenticado_e_no_op', () async {
+      await controller().restaurar();
+      expect(estado(), isA<NaoAutenticado>());
+
+      await controller().senhaTrocaExigida();
+
+      expect(estado(), isA<NaoAutenticado>());
+    });
+
+    test('sem_sessao_guardada_e_no_op', () async {
+      await guardar(_sessao());
+      meApi.onMe = () async => _me();
+      await controller().restaurar();
+      await container.read(sessionStoreProvider).clear();
+
+      await controller().senhaTrocaExigida();
+
+      expect(estado(), isA<Autenticado>());
+    });
+  });
+
   group('falha fechada e guarda de sessão', () {
     final desconhecido = _sessao(
       contexto: const ContextoApp(
