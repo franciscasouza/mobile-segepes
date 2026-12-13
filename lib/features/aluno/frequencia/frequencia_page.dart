@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format/formatters.dart';
+import '../../../core/ui/componentes.dart';
 import '../../../data/models/aluno_frequencia.dart';
 import '../boletim/boletim_providers.dart';
 import '../com_matricula.dart';
@@ -53,18 +54,28 @@ class _FrequenciaLista extends StatelessWidget {
     return ListView(
       // Permite puxar para atualizar mesmo com pouco conteúdo.
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(top: 4, bottom: 16),
       children: [
         _Resumo(frequencia),
+        if (frequencia.disciplinas.isNotEmpty)
+          const TituloSecao('Por disciplina'),
         // Linhas da grade sem registro vêm todas com id 0 (e uma disciplina
         // pode se repetir): o id não é chave. As linhas não têm estado, então
         // a posição basta.
         for (final (indice, d) in frequencia.disciplinas.indexed)
-          _DisciplinaLinha(key: ValueKey('frequencia-$indice'), d),
+          _DisciplinaLinha(
+            key: ValueKey('frequencia-$indice'),
+            d,
+            minimo: frequencia.frequenciaMinimaAprovacao,
+          ),
       ],
     );
   }
 }
+
+/// Percentual (0 a 100) como fração de 0 a 1, para desenhar a barra.
+double? _fracao(num? percentual) =>
+    percentual == null ? null : (percentual / 100).clamp(0, 1).toDouble();
 
 class _Resumo extends StatelessWidget {
   const _Resumo(this.frequencia);
@@ -74,39 +85,71 @@ class _Resumo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    return Card(
-      margin: const EdgeInsets.all(16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final geral = _fracao(frequencia.frequenciaGeral);
+    return Cartao(
+      margem: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Row(
+        children: [
+          SizedBox.square(
+            dimension: 96,
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                _Valor(
-                  chave: const ValueKey('frequencia-geral'),
-                  rotulo: 'Frequência geral',
-                  valor: formatarPercentual(frequencia.frequenciaGeral),
-                  estilo: tema.textTheme.titleLarge,
+                CircularProgressIndicator(
+                  value: geral ?? 0,
+                  strokeWidth: 9,
+                  strokeCap: StrokeCap.round,
+                  backgroundColor: coresDoTom(context, Tom.neutro).fundo,
                 ),
-                _Valor(
-                  chave: const ValueKey('frequencia-minima'),
-                  rotulo: 'Mínimo exigido',
-                  valor: formatarPercentual(
-                    frequencia.frequenciaMinimaAprovacao,
+                // O percentual do servidor, como veio, no centro do anel.
+                Center(
+                  child: Column(
+                    key: const ValueKey('frequencia-geral'),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        formatarPercentual(frequencia.frequenciaGeral),
+                        style: tema.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
-                  estilo: tema.textTheme.titleLarge,
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Text(
-              'Gerado em ${formatarDataHora(frequencia.geradoEm)}',
-              style: tema.textTheme.bodySmall,
+          ),
+          const SizedBox(width: 18),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Frequência geral', style: tema.textTheme.titleMedium),
+                const SizedBox(height: 6),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Valor(
+                      chave: const ValueKey('frequencia-minima'),
+                      rotulo: 'Mínimo exigido',
+                      valor: formatarPercentual(
+                        frequencia.frequenciaMinimaAprovacao,
+                      ),
+                      estilo: tema.textTheme.titleSmall,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Gerado em ${formatarDataHora(frequencia.geradoEm)}',
+                  style: tema.textTheme.bodySmall?.copyWith(
+                    color: tema.colorScheme.outline,
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -128,12 +171,18 @@ class _Valor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tema = Theme.of(context);
     return Expanded(
       child: Column(
         key: chave,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(rotulo, style: Theme.of(context).textTheme.labelMedium),
+          Text(
+            rotulo,
+            style: tema.textTheme.labelMedium?.copyWith(
+              color: tema.colorScheme.outline,
+            ),
+          ),
           const SizedBox(height: 2),
           Text(valor, style: estilo),
         ],
@@ -142,10 +191,14 @@ class _Valor extends StatelessWidget {
   }
 }
 
+/// Uma disciplina: números do servidor e uma barra com o percentual dele e
+/// um traço no mínimo exigido. A barra só desenha os números que vieram; a
+/// tela não conclui se está acima ou abaixo do mínimo.
 class _DisciplinaLinha extends StatelessWidget {
-  const _DisciplinaLinha(this.disciplina, {super.key});
+  const _DisciplinaLinha(this.disciplina, {super.key, required this.minimo});
 
   final FrequenciaDisciplina disciplina;
+  final num minimo;
 
   @override
   Widget build(BuildContext context) {
@@ -154,53 +207,60 @@ class _DisciplinaLinha extends StatelessWidget {
     final estilo = tema.textTheme.titleMedium;
     // Dispensada: o servidor manda nulos; se algum número viesse, ainda assim
     // não faz sentido mostrá-lo.
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Column(
+    final percentual = d.dispensado ? null : _fracao(d.percentualFrequencia);
+    return Cartao(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  d.nomeDisciplina,
+                  style: tema.textTheme.titleSmall?.copyWith(fontSize: 15),
+                ),
+              ),
+              if (d.dispensado) const Etiqueta('Dispensado'),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(d.nomeDisciplina, style: tema.textTheme.bodyLarge),
-              if (d.dispensado)
-                Text('Dispensado', style: tema.textTheme.bodySmall),
-              const SizedBox(height: 8),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _Valor(
-                    chave: const ValueKey('aulas'),
-                    rotulo: 'Aulas',
-                    valor: formatarNumero(
-                      d.dispensado ? null : d.totalAulas,
-                      casas: 0,
-                    ),
-                    estilo: estilo,
-                  ),
-                  _Valor(
-                    chave: const ValueKey('faltas'),
-                    rotulo: 'Faltas',
-                    valor: formatarNumero(
-                      d.dispensado ? null : d.totalFaltas,
-                      casas: 0,
-                    ),
-                    estilo: estilo,
-                  ),
-                  _Valor(
-                    chave: const ValueKey('percentual'),
-                    rotulo: 'Frequência',
-                    valor: formatarPercentual(
-                      d.dispensado ? null : d.percentualFrequencia,
-                    ),
-                    estilo: estilo,
-                  ),
-                ],
+              _Valor(
+                chave: const ValueKey('aulas'),
+                rotulo: 'Aulas',
+                valor: formatarNumero(
+                  d.dispensado ? null : d.totalAulas,
+                  casas: 0,
+                ),
+                estilo: estilo,
+              ),
+              _Valor(
+                chave: const ValueKey('faltas'),
+                rotulo: 'Faltas',
+                valor: formatarNumero(
+                  d.dispensado ? null : d.totalFaltas,
+                  casas: 0,
+                ),
+                estilo: estilo,
+              ),
+              _Valor(
+                chave: const ValueKey('percentual'),
+                rotulo: 'Frequência',
+                valor: formatarPercentual(
+                  d.dispensado ? null : d.percentualFrequencia,
+                ),
+                estilo: estilo,
               ),
             ],
           ),
-        ),
-        const Divider(height: 1),
-      ],
+          if (percentual != null) ...[
+            const SizedBox(height: 10),
+            BarraProgresso(valor: percentual, marca: _fracao(minimo)),
+          ],
+        ],
+      ),
     );
   }
 }

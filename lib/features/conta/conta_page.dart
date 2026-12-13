@@ -5,10 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../app_providers.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/format/formatters.dart';
+import '../../core/ui/componentes.dart';
 import '../../core/ui/error_view.dart';
 import '../../core/ui/loading_view.dart';
+import '../../core/ui/tema_provider.dart';
 import '../../data/models/dispositivo.dart';
 import '../../data/models/sessao.dart';
+import '../aluno/carteirinha/carteirinha_page.dart' show iniciaisDoNome;
 import '../aluno/solicitacoes/solicitacoes_page.dart' show comoAppException;
 import '../auth/auth_controller.dart';
 import '../notificacoes/notificacoes_providers.dart' show rotaDestinoBoletim;
@@ -258,30 +261,49 @@ class _ContaPageState extends ConsumerState<ContaPage> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(bottom: 24),
           children: [
+            const SizedBox(height: 4),
             _secao<MeApp>(
               me,
               () => ref.invalidate(meProvider),
-              (m) => _Pessoa(me: m),
+              (m) => Cartao(
+                padding: EdgeInsets.zero,
+                child: _Pessoa(me: m),
+              ),
             ),
             ..._contextos(me, tema),
+            _Titulo('Aparência', tema),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: SeletorTema(),
+            ),
             _Titulo('Aparelhos conectados', tema),
             _secao<List<Dispositivo>>(
               dispositivos,
               () => ref.invalidate(dispositivosProvider),
-              _aparelhos,
+              (l) => Cartao(padding: EdgeInsets.zero, child: _aparelhos(l)),
             ),
             _Titulo('Notificações push', tema),
             _secao<PreferenciasEstado>(
               preferencias,
               () => ref.invalidate(preferenciasProvider),
-              _preferencias,
+              (e) => Cartao(padding: EdgeInsets.zero, child: _preferencias(e)),
             ),
-            const Divider(),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: coresDoTom(context, Tom.erro).fundo,
+                  foregroundColor: coresDoTom(context, Tom.erro).texto,
+                ),
                 onPressed: _saindo ? null : _sair,
-                child: const Text('Sair'),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.logout, size: 20),
+                    SizedBox(width: 8),
+                    Text('Sair'),
+                  ],
+                ),
               ),
             ),
             if (versao != null)
@@ -338,28 +360,40 @@ class _ContaPageState extends ConsumerState<ContaPage> {
     final ocupado = _trocando || _saindo;
     return [
       _Titulo('Contexto', tema),
-      for (var i = 0; i < lista.length; i++)
-        ListTile(
-          // Posição, não id: o servidor pode repetir instituições.
-          key: ValueKey('contexto-$i'),
-          enabled: !ocupado,
-          selected: i == indiceAtual,
-          title: Text(lista[i].nomeInstituicao),
-          subtitle: Text(lista[i].perfil.rotulo),
-          trailing: i == indiceAtual
-              ? const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('Atual'),
-                    SizedBox(width: 4),
-                    Icon(Icons.check),
-                  ],
-                )
-              : null,
-          onTap: ocupado || lista[i] == dado.contextoAtual
-              ? null
-              : () => _trocarContexto(lista[i]),
+      Cartao(
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            for (var i = 0; i < lista.length; i++)
+              ListTile(
+                // Posição, não id: o servidor pode repetir instituições.
+                key: ValueKey('contexto-$i'),
+                enabled: !ocupado,
+                selected: i == indiceAtual,
+                title: Text(lista[i].nomeInstituicao),
+                subtitle: Text(lista[i].perfil.rotulo),
+                trailing: i == indiceAtual
+                    ? const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('Atual'),
+                          SizedBox(width: 4),
+                          Icon(Icons.check),
+                        ],
+                      )
+                    : null,
+                leading: IconeQuadrado(
+                  lista[i].perfil == PerfilApp.professor
+                      ? Icons.menu_book_outlined
+                      : Icons.school_outlined,
+                ),
+                onTap: ocupado || lista[i] == dado.contextoAtual
+                    ? null
+                    : () => _trocarContexto(lista[i]),
+              ),
+          ],
         ),
+      ),
     ];
   }
 
@@ -391,11 +425,11 @@ class _ContaPageState extends ConsumerState<ContaPage> {
       // Posição, não id: dois aparelhos com o mesmo id não podem colidir.
       key: ValueKey('dispositivo-$i'),
       selected: esteAparelho,
-      selectedTileColor: tema.colorScheme.primaryContainer,
-      leading: Icon(
+      leading: IconeQuadrado(
         d.plataforma.toLowerCase() == 'ios'
             ? Icons.phone_iphone
             : Icons.phone_android,
+        tom: esteAparelho ? Tom.info : Tom.neutro,
       ),
       title: Text(
         modelo.isNotEmpty
@@ -463,7 +497,18 @@ class _Pessoa extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-    leading: const Icon(Icons.account_circle, size: 40),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+    leading: CircleAvatar(
+      radius: 22,
+      backgroundColor: coresDoTom(context, Tom.info).fundo,
+      foregroundColor: Theme.of(context).colorScheme.primary,
+      child: ExcludeSemantics(
+        child: Text(
+          iniciaisDoNome(me.nome),
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+    ),
     // Exatamente como o servidor mandou (o CPF já vem mascarado).
     title: Text(me.nome),
     subtitle: Text(me.cpfMascarado),
@@ -478,11 +523,14 @@ class _Titulo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+    padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
     child: Text(
       texto,
-      style: tema.textTheme.titleSmall?.copyWith(
-        color: tema.colorScheme.primary,
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.3,
+        color: tema.colorScheme.outline,
       ),
     ),
   );

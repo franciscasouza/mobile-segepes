@@ -20,15 +20,18 @@ class MatriculaSelector extends ConsumerWidget {
     return IconButton(
       tooltip: 'Trocar matrícula',
       icon: const Icon(Icons.swap_horiz),
-      onPressed: () => showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
-        builder: (_) => const _FolhaDeMatriculas(),
-      ),
+      onPressed: () => abrirMatriculas(context),
     );
   }
 }
+
+/// Abre a folha com as matrículas do aluno para escolher a usada nas abas.
+void abrirMatriculas(BuildContext context) => showModalBottomSheet<void>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  builder: (_) => const _FolhaDeMatriculas(),
+);
 
 class _FolhaDeMatriculas extends ConsumerWidget {
   const _FolhaDeMatriculas();

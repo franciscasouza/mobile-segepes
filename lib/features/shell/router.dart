@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/ui/loading_view.dart';
+import '../../core/ui/splash_view.dart';
 import '../../data/models/sessao.dart';
 import '../auth/auth_controller.dart';
 import '../auth/login_page.dart';
@@ -69,7 +69,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: rotaCarregando,
-        builder: (_, _) => const Scaffold(body: LoadingView()),
+        builder: (_, _) => const Scaffold(body: SplashView()),
       ),
       GoRoute(path: rotaLogin, builder: (_, _) => const LoginPage()),
       GoRoute(

@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app_providers.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/format/formatters.dart';
+import '../../../core/ui/componentes.dart';
 import '../../../core/ui/error_view.dart';
 import '../../../data/models/solicitacao.dart';
-import 'solicitacoes_page.dart' show VistaAssincrona, comoAppException;
+import 'solicitacoes_page.dart'
+    show VistaAssincrona, comoAppException, tomDoStatus;
 import 'solicitacoes_providers.dart';
 
 const _limiteMensagem = 2000;
@@ -260,7 +262,10 @@ class _DetalheCorpoState extends ConsumerState<_DetalheCorpo> {
           const SizedBox(height: 4),
           Text('Protocolo ${d.protocolo}'),
           const SizedBox(height: 4),
-          Text(rotuloStatus(d.status), style: tema.textTheme.titleMedium),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Etiqueta(rotuloStatus(d.status), tom: tomDoStatus(d.status)),
+          ),
           const SizedBox(height: 16),
           _Secao('Criada em', formatarDataHora(d.criadaEm)),
           if (previstaPara != null)
@@ -448,6 +453,8 @@ class _Bolha extends StatelessWidget {
     // O servidor manda "Você" ou "Secretaria"; qualquer outro valor é tratado
     // como a secretaria (nunca se mostra um nome vindo de fora).
     final doAluno = mensagem.autor == _autorAluno;
+    // Na bolha azul do aluno, texto branco; na da secretaria, a cor do tema.
+    final Color? cor = doAluno ? const Color(0xFFFFFFFF) : null;
     return Align(
       alignment: doAluno ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -455,26 +462,38 @@ class _Bolha extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         constraints: const BoxConstraints(maxWidth: 480),
         decoration: BoxDecoration(
-          color: doAluno
-              ? tema.colorScheme.primaryContainer
-              : tema.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(12),
+          color: doAluno ? tema.colorScheme.primary : tema.colorScheme.surface,
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(12),
+            topRight: const Radius.circular(12),
+            bottomLeft: Radius.circular(doAluno ? 12 : 4),
+            bottomRight: Radius.circular(doAluno ? 4 : 12),
+          ),
+          border: doAluno
+              ? null
+              : Border.all(color: tema.colorScheme.outlineVariant),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              doAluno ? _autorAluno : _autorSecretaria,
-              style: tema.textTheme.labelMedium,
-            ),
-            const SizedBox(height: 2),
-            Text(mensagem.texto, style: tema.textTheme.bodyMedium),
-            const SizedBox(height: 4),
-            Text(
-              formatarDataHora(mensagem.em),
-              style: tema.textTheme.labelSmall,
-            ),
-          ],
+        child: DefaultTextStyle.merge(
+          style: TextStyle(color: doAluno ? const Color(0xFFFFFFFF) : null),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                doAluno ? _autorAluno : _autorSecretaria,
+                style: tema.textTheme.labelMedium?.copyWith(color: cor),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                mensagem.texto,
+                style: tema.textTheme.bodyMedium?.copyWith(color: cor),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                formatarDataHora(mensagem.em),
+                style: tema.textTheme.labelSmall?.copyWith(color: cor),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -35,6 +35,11 @@ Future<ProviderContainer> _abrir(
   FakeAuthController? auth,
   bool assentar = true,
 }) async {
+  // Tela de celular em pé (a lista é preguiçosa: o que passa da tela não
+  // é montado, e os cartões do boletim são mais altos que a tela padrão).
+  tester.view.physicalSize = const Size(800, 2000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   final router = GoRouter(
     routes: [
       GoRoute(

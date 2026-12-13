@@ -7,6 +7,8 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/errors/app_exception.dart';
 import '../../../core/format/formatters.dart';
+import '../../../core/ui/componentes.dart';
+import '../../../core/ui/logo_segepes.dart';
 import '../../../data/models/aluno_carteirinha.dart';
 import '../../shell/router.dart' show rotaBoletim;
 import '../loaded_async_view.dart';
@@ -125,44 +127,106 @@ class _Corpo extends StatelessWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              _Foto(foto: foto, nome: dados.nome),
-              const SizedBox(height: 12),
-              Text(
-                dados.nome,
-                textAlign: TextAlign.center,
-                style: tema.textTheme.titleLarge,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                dados.nomeInstituicao.trim().isEmpty
-                    ? _semValor
-                    : dados.nomeInstituicao,
-                textAlign: TextAlign.center,
-                style: tema.textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 16),
-              QrDeValidacao(dados.urlValidacao),
-              if (vencida) ...[
-                const SizedBox(height: 12),
-                const _AvisoVencida(),
+          child: Cartao(
+            margem: EdgeInsets.zero,
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _FaixaDaMarca(
+                  dados.nomeInstituicao.trim().isEmpty
+                      ? _semValor
+                      : dados.nomeInstituicao,
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+                  child: Column(
+                    children: [
+                      _Foto(foto: foto, nome: dados.nome),
+                      const SizedBox(height: 12),
+                      Text(
+                        dados.nome,
+                        textAlign: TextAlign.center,
+                        style: tema.textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 16),
+                      QrDeValidacao(dados.urlValidacao),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Apresente na portaria para validar',
+                        textAlign: TextAlign.center,
+                        style: tema.textTheme.bodySmall?.copyWith(
+                          color: tema.colorScheme.outline,
+                        ),
+                      ),
+                      if (vencida) ...[
+                        const SizedBox(height: 12),
+                        const _AvisoVencida(),
+                      ],
+                      const SizedBox(height: 12),
+                      const Divider(height: 1),
+                      const SizedBox(height: 8),
+                      _Linha('Matrícula', _ouTraco(dados.matricula)),
+                      _Linha('Curso', _ouTraco(dados.curso)),
+                      _Linha('Turma', _ouTraco(dados.turma)),
+                      if (emitidaEm != null)
+                        _Linha('Emitida em', formatarDataHora(emitidaEm)),
+                      if (expiraEm != null)
+                        _Linha('Válida até', formatarDataHora(expiraEm)),
+                    ],
+                  ),
+                ),
               ],
-              const SizedBox(height: 16),
-              _Linha('Matrícula', _ouTraco(dados.matricula)),
-              _Linha('Curso', _ouTraco(dados.curso)),
-              _Linha('Turma', _ouTraco(dados.turma)),
-              if (emitidaEm != null)
-                _Linha('Emitida em', formatarDataHora(emitidaEm)),
-              if (expiraEm != null)
-                _Linha('Válida até', formatarDataHora(expiraEm)),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Topo da carteirinha: o degradê da marca, o selo, o nome e a instituição.
+class _FaixaDaMarca extends StatelessWidget {
+  const _FaixaDaMarca(this.instituicao);
+
+  final String instituicao;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(gradient: CoresMarca.degrade),
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          const SeloSegepes(tamanho: 36),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'SEGEPES',
+                  style: TextStyle(
+                    color: Color(0xFFFFFFFF),
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+                Text(
+                  instituicao,
+                  style: const TextStyle(
+                    color: Color(0xEBFFFFFF),
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 String _ouTraco(String v) => v.trim().isEmpty ? _semValor : v;

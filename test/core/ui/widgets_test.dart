@@ -6,6 +6,7 @@ import 'package:segepes_app/core/format/formatters.dart';
 import 'package:segepes_app/core/ui/error_view.dart';
 import 'package:segepes_app/core/ui/loading_view.dart';
 import 'package:segepes_app/core/ui/offline_badge.dart';
+import 'package:segepes_app/core/ui/splash_view.dart';
 
 Widget _app(Widget child) => MaterialApp(home: Scaffold(body: child));
 
@@ -185,6 +186,15 @@ void main() {
   testWidgets('LoadingView mostra um indicador de progresso', (tester) async {
     await tester.pumpWidget(_app(const LoadingView()));
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
+
+  testWidgets('SplashView mostra o nome, o lema e o progresso', (tester) async {
+    await tester.pumpWidget(_app(const SplashView()));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('SEGEPES'), findsOneWidget);
+    expect(find.text('Toda a rotina acadêmica em um só lugar'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.bySemanticsLabel('Carregando'), findsOneWidget);
   });
 
   group('OfflineBadge', () {
