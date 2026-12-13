@@ -41,8 +41,16 @@ Object? _fixture(String nome) =>
 /// Servidor falso que responde pelo token: com `access-1` (senha pendente no
 /// servidor) toda ação do aluno recebe `403 SENHA_TROCA_OBRIGATORIA`; com
 /// `access-2` (depois da troca) responde normalmente.
+///
+/// Com [tokenAntigoExpirado], `access-1` recebe `401 NAO_AUTENTICADO` e o
+/// refresh devolve `access-f`, o primeiro token com a marca de troca: só ele
+/// recebe o `403` (a marca chega pela renovação).
 class _AdapterPorToken implements HttpClientAdapter {
+  _AdapterPorToken({this.tokenAntigoExpirado = false});
+
+  final bool tokenAntigoExpirado;
   int trocasDeSenha = 0;
+  int refreshes = 0;
   final List<String?> autorizacoes = [];
 
   ResponseBody _json(int status, Object? corpo) => ResponseBody.fromString(
@@ -68,6 +76,17 @@ class _AdapterPorToken implements HttpClientAdapter {
     if (caminho.endsWith('/auth/trocar-senha')) {
       trocasDeSenha++;
       return _ok(_sessao('access-2'));
+    }
+    if (caminho.endsWith('/auth/refresh')) {
+      refreshes++;
+      return _ok(_sessao('access-f', deveTrocarSenha: true));
+    }
+    if (tokenAntigoExpirado && token == 'Bearer access-1') {
+      return _json(401, {
+        'success': false,
+        'code': 'NAO_AUTENTICADO',
+        'message': 'x',
+      });
     }
     if (token != 'Bearer access-2') {
       return _json(403, {
@@ -153,6 +172,40 @@ void main() {
       expect(find.byType(AlunoShell), findsOneWidget);
       expect(adapter.trocasDeSenha, 1);
       expect(adapter.autorizacoes.last, 'Bearer access-2');
+    },
+  );
+
+  testWidgets(
+    '403 recebido só na repetição depois do refresh também leva à troca de '
+    'senha (sem tela em branco)',
+    (tester) async {
+      final secure = InMemorySecureStore();
+      secure.values[SessionStore.chaveSessao] = jsonEncode(
+        SessaoApp.fromJson(_sessao('access-1')).toJson(),
+      );
+      final adapter = _AdapterPorToken(tokenAntigoExpirado: true);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureStoreProvider.overrideWithValue(secure),
+            httpAdapterProvider.overrideWithValue(adapter),
+            envProvider.overrideWithValue(
+              'https://api.exemplo.test/api/app/v1',
+            ),
+            cacheStoreProvider.overrideWithValue(InMemoryCacheStore()),
+          ],
+          child: const SegepesApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(adapter.refreshes, 1);
+      expect(find.byType(TrocarSenhaPage), findsOneWidget);
+      expect(find.byType(AlunoShell), findsNothing);
+      expect(
+        find.text('Para continuar, você precisa definir uma nova senha.'),
+        findsOneWidget,
+      );
     },
   );
 }

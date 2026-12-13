@@ -650,6 +650,82 @@ void main() {
   });
 
   group('403 SENHA_TROCA_OBRIGATORIA', () {
+    test('403_na_repeticao_depois_do_refresh_avisa_uma_vez', () async {
+      // O token antigo ainda é aceito; o primeiro com a marca de troca é o
+      // do refresh. As três repetições recebem 403: um único aviso.
+      final todasSairam = Completer<void>();
+      var saidas = 0;
+      final h = _Harness(
+        {
+          'GET aluno/x': [
+            ...List.generate(3, (_) => _naoAutenticado()),
+            ...List.generate(3, (_) => _senhaTroca()),
+          ],
+          'POST auth/refresh': [_refreshOk()],
+        },
+        aoRequisitar: (h, o) async {
+          if (!o.path.endsWith('aluno/x') || saidas >= 3) return;
+          if (++saidas == 3) todasSairam.complete();
+          await todasSairam.future;
+        },
+      );
+      await h.pronto;
+      final rs = await Future.wait([
+        h.dio.get<dynamic>('aluno/x'),
+        h.dio.get<dynamic>('aluno/x'),
+        h.dio.get<dynamic>('aluno/x'),
+      ]);
+      expect(rs.map((r) => r.statusCode), [403, 403, 403]);
+      expect(h.adapter.calls('POST auth/refresh'), 1);
+      expect(h.senhaTroca, 1);
+      expect(h.expirou, 0);
+    });
+
+    test('403_na_repeticao_pelo_atalho_do_sucessor_avisa', () async {
+      final liberar2 = Completer<void>();
+      final h = _Harness(
+        {
+          'GET aluno/um': [_naoAutenticado(), _ok({})],
+          'GET aluno/dois': [_naoAutenticado(), _senhaTroca()],
+          'POST auth/refresh': [_refreshOk()],
+        },
+        aoRequisitar: (h, o) async {
+          if (o.path.endsWith('aluno/dois')) await liberar2.future;
+        },
+      );
+      await h.pronto;
+      final f2 = h.dio.get<dynamic>('aluno/dois');
+      await h.dio.get<dynamic>('aluno/um');
+      liberar2.complete();
+      final r2 = await f2;
+      expect(r2.statusCode, 403);
+      expect(h.adapter.calls('POST auth/refresh'), 1);
+      expect(
+        h.adapter.authorizationsFor('GET aluno/dois').last,
+        'Bearer access-v2',
+      );
+      expect(h.senhaTroca, 1);
+    });
+
+    test('403_tardio_de_sessao_anterior_nao_avisa', () async {
+      // A saiu e B entrou com o 403 de A ainda em voo: B não vai para a
+      // troca de senha.
+      final h = _Harness(
+        {
+          'GET aluno/x': [_senhaTroca()],
+        },
+        aoRequisitar: (h, o) async {
+          await h.sessions.save(
+            _sessao(access: 'access-b', refresh: 'refresh-b'),
+          );
+        },
+      );
+      final r = await h.get('aluno/x');
+      expect(r.statusCode, 403);
+      expect(h.senhaTroca, 0);
+      expect((await h.sessions.load())!.accessToken, 'access-b');
+    });
+
     test(
       'requisicoes_concorrentes_avisam_uma_vez_e_o_403_chega_ao_chamador',
       () async {

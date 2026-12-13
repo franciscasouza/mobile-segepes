@@ -31,8 +31,10 @@ Future<void> defaultRefreshDelay(Duration d) => Future<void>.delayed(d);
 ///   novo login) é rejeitado com `cancelado` (silencioso), sem tocar na
 ///   sessão nova e sem usar o token dela.
 /// - `403 SENHA_TROCA_OBRIGATORIA` (sessão em que o servidor passou a exigir
-///   a troca de senha): avisa [onSenhaTrocaObrigatoria] uma vez por access
-///   token e entrega o `403` ao chamador, como as demais respostas.
+///   a troca de senha), inclusive na repetição depois de um refresh: avisa
+///   [onSenhaTrocaObrigatoria] uma vez por access token, só se a sessão
+///   guardada ainda é a da requisição, e entrega o `403` ao chamador, como as
+///   demais respostas.
 /// - Falha de transporte no refresh: uma nova tentativa com o MESMO refresh
 ///   token, depois de [delay]; se falhar de novo, `offline` sem apagar a
 ///   sessão. `5xx`, `429` e `503` no refresh também mantêm a sessão.
@@ -134,7 +136,7 @@ class AuthInterceptor extends Interceptor {
     final options = response.requestOptions;
     if (_skipAuth(options)) return response;
     if (response.statusCode == 403) {
-      _avisarSeSenhaTroca(response);
+      await _avisarSeSenhaTroca(response);
       return response;
     }
     if (response.statusCode != 401) return response;
@@ -169,6 +171,10 @@ class AuthInterceptor extends Interceptor {
           await _expirar(token, _sessaoInvalida()),
         );
       }
+      // As repetições (pelo refresh ou pelo atalho do sucessor) não passam de
+      // novo por aqui: o token renovado é o primeiro que pode trazer a marca
+      // de troca de senha, então o 403 dele também avisa.
+      if (repetida.statusCode == 403) await _avisarSeSenhaTroca(repetida);
       return repetida;
     } on AppException catch (e) {
       return _rejeicao(options, response, e);
@@ -177,12 +183,23 @@ class AuthInterceptor extends Interceptor {
     }
   }
 
-  void _avisarSeSenhaTroca(Response<dynamic> response) {
+  /// Avisa [_onSenhaTrocaObrigatoria] uma vez por access token, e só se a
+  /// sessão guardada ainda é a da requisição (um 403 tardio de uma sessão
+  /// anterior não manda o usuário novo para a troca de senha).
+  Future<void> _avisarSeSenhaTroca(Response<dynamic> response) async {
     final erro = mapError(statusCode: 403, body: decodeBody(response));
     if (erro.code != AppErrorCode.senhaTrocaObrigatoria) return;
     final enviado = _bearer(response.requestOptions);
     if (enviado == null || enviado == _senhaTrocaAvisadaPara) return;
+    // Marca antes de esperar: requisições concorrentes não avisam de novo.
     _senhaTrocaAvisadaPara = enviado;
+    final SessaoApp? guardada;
+    try {
+      guardada = await _sessions.load();
+    } catch (_) {
+      return;
+    }
+    if (guardada?.accessToken != enviado) return;
     _onSenhaTrocaObrigatoria?.call();
   }
 
