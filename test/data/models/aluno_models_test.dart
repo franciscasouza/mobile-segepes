@@ -102,6 +102,32 @@ void main() {
       expect(d.temConteudo, isFalse);
     });
 
+    test('"Ainda nao cursada" com id real (módulo planejado) não tem '
+        'conteúdo', () {
+      for (final situacao in ['Ainda nao cursada', 'AINDA NAO CURSADA']) {
+        final json = fixture('boletim.json')
+          ..['disciplinas'] = [
+            {
+              'alunoDisciplinaId': 6001,
+              'nomeDisciplina': 'D',
+              'nomeModulo': 'M',
+              'cargaHoraria': 40,
+              'dispensado': false,
+              'situacao': situacao,
+              'notaFinal': null,
+              'notaRecuperacao': null,
+              'notaFinalComRecuperacao': null,
+              'etapas': null,
+            },
+          ];
+        expect(
+          Boletim.fromJson(json).disciplinas.single.temConteudo,
+          isFalse,
+          reason: situacao,
+        );
+      }
+    });
+
     test('nenhum nulo vira zero (dispensada e "Ainda nao cursada")', () {
       for (final d in b.disciplinas.where(
         (d) => d.dispensado || d.alunoDisciplinaId == 0,

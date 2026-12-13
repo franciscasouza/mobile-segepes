@@ -256,6 +256,40 @@ void main() {
     expect(find.textContaining('conteudos'), findsNothing);
   });
 
+  testWidgets('"Ainda nao cursada" com id real não é tocável', (tester) async {
+    // Tela alta: todas as linhas ficam visíveis (a lista é preguiçosa).
+    tester.view.physicalSize = const Size(800, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _abrir(
+      tester,
+      FakeAlunoRepository(
+        aoBuscarBoletim: (_) async => carregado(
+          _boletim((j) {
+            (j['disciplinas'] as List<dynamic>).add({
+              'alunoDisciplinaId': 6001,
+              'nomeDisciplina': 'Planejada Exemplo',
+              'nomeModulo': 'Módulo III',
+              'cargaHoraria': 40,
+              'dispensado': false,
+              'situacao': 'Ainda nao cursada',
+              'notaFinal': null,
+              'notaRecuperacao': null,
+              'notaFinalComRecuperacao': null,
+              'etapas': null,
+            });
+          }),
+        ),
+      ),
+    );
+
+    final tile = find.descendant(
+      of: _linha(6001),
+      matching: find.byType(ListTile),
+    );
+    expect(tester.widget<ListTile>(tile).onTap, isNull);
+  });
+
   testWidgets('disciplina dispensada também não abre conteúdos', (
     tester,
   ) async {

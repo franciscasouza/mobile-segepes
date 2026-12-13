@@ -101,8 +101,13 @@ class DisciplinaBoletim {
   final double? notaFinalComRecuperacao;
   final List<EtapaNota>? etapas;
 
-  /// Só disciplina real e não dispensada abre a tela de conteúdos.
-  bool get temConteudo => alunoDisciplinaId > 0 && !dispensado;
+  /// Só disciplina real, não dispensada e já cursada abre a tela de
+  /// conteúdos. "Ainda nao cursada" (módulo planejado) não abre nem quando
+  /// já existe o registro do aluno (id > 0).
+  bool get temConteudo =>
+      alunoDisciplinaId > 0 &&
+      !dispensado &&
+      situacao.trim().toLowerCase() != 'ainda nao cursada';
 
   @override
   String toString() =>
