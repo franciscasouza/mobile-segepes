@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Degradê da marca SEGEPES (o mesmo da tela de login do site). -->
+    <color name="splash_inicio">#81C8FA</color>
+    <color name="splash_meio">#3EA5F5</color>
+    <color name="splash_fim">#5AB5F7</color>
+</resources>
