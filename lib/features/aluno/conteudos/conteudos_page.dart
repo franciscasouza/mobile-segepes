@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format/formatters.dart';
+import '../../../core/ui/componentes.dart';
 import '../../../data/models/aluno_conteudo.dart';
 import '../../shell/router.dart' show rotaBoletim;
 import '../loaded_async_view.dart';
@@ -127,7 +128,7 @@ class _ConteudosLista extends StatelessWidget {
     }
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(top: 8, bottom: 16),
       children: [
         // Sem chave: aulas podem repetir data e conteúdo, e as linhas não
         // têm estado.
@@ -148,6 +149,15 @@ String _rotuloPresenca(String presenca) => switch (presenca) {
   final outro => outro,
 };
 
+/// Tom da etiqueta de presença (a presença é um valor fixo da API, não um
+/// texto livre); valor desconhecido fica neutro.
+Tom _tomPresenca(String presenca) => switch (presenca) {
+  'Presente' => Tom.sucesso,
+  'Falta' => Tom.erro,
+  'FaltaJustificada' => Tom.aviso,
+  _ => Tom.neutro,
+};
+
 class _AulaLinha extends StatelessWidget {
   const _AulaLinha(this.aula);
 
@@ -157,41 +167,40 @@ class _AulaLinha extends StatelessWidget {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final conteudo = aula.conteudo;
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      formatarData(aula.data),
-                      style: tema.textTheme.titleSmall,
-                    ),
+    return Cartao(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  conteudo ?? 'Conteúdo não informado pelo professor.',
+                  style: conteudo == null
+                      ? tema.textTheme.bodyMedium?.copyWith(
+                          fontStyle: FontStyle.italic,
+                          color: tema.colorScheme.outline,
+                        )
+                      : tema.textTheme.titleSmall?.copyWith(fontSize: 15),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  formatarData(aula.data),
+                  style: tema.textTheme.bodySmall?.copyWith(
+                    color: tema.colorScheme.outline,
                   ),
-                  Text(
-                    _rotuloPresenca(aula.presenca),
-                    style: tema.textTheme.labelLarge,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                conteudo ?? 'Conteúdo não informado pelo professor.',
-                style: conteudo == null
-                    ? tema.textTheme.bodyMedium?.copyWith(
-                        fontStyle: FontStyle.italic,
-                      )
-                    : tema.textTheme.bodyMedium,
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
-        ),
-        const Divider(height: 1),
-      ],
+          const SizedBox(width: 12),
+          Etiqueta(
+            _rotuloPresenca(aula.presenca),
+            tom: _tomPresenca(aula.presenca),
+          ),
+        ],
+      ),
     );
   }
 }
