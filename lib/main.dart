@@ -6,6 +6,9 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
+import 'app_providers.dart';
+import 'core/ui/limpar_imagens.dart';
+import 'data/storage/marca_de_instalacao.dart';
 import 'push/fcm_push_service.dart';
 import 'push/push_service.dart';
 
@@ -30,7 +33,14 @@ Future<void> main() async {
   final push = await _iniciarPush();
   runApp(
     ProviderScope(
-      overrides: [pushServiceProvider.overrideWithValue(push)],
+      overrides: [
+        pushServiceProvider.overrideWithValue(push),
+        // Instalação nova (marca ausente) apaga a sessão que sobrou no
+        // Keychain do iOS.
+        marcaDeInstalacaoProvider.overrideWithValue(ArquivoMarcaDeInstalacao()),
+        // Logout/expiração tiram a foto decodificada da memória.
+        aoEncerrarSessaoProvider.overrideWithValue(limparImagensDecodificadas),
+      ],
       child: const SegepesApp(),
     ),
   );

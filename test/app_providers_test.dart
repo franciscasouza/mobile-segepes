@@ -9,6 +9,7 @@ import 'package:segepes_app/app_providers.dart';
 import 'package:segepes_app/data/cache/cache_store.dart';
 import 'package:segepes_app/data/models/sessao.dart';
 import 'package:segepes_app/data/repositories/solicitacao_arquivo_store.dart';
+import 'package:segepes_app/data/storage/marca_de_instalacao.dart';
 
 import 'support/fake_http_adapter.dart';
 import 'support/fake_secure_store.dart';
@@ -157,6 +158,41 @@ void main() {
       'Bearer access-1',
     );
     expect(c.read(notificacoesRepositoryProvider), isNotNull);
+  });
+
+  test('sessionStoreProvider usa a marca de instalação: sem ela, a sessão '
+      'que sobrou de outra instalação é apagada', () async {
+    final secure = InMemorySecureStore();
+    secure.values['segepes.sessao'] = '{"sobra":"de outra instalacao"}';
+    secure.values['segepes.instalacao_id'] = 'id-antigo';
+    final c = criar(
+      InMemoryCacheStore(),
+      extra: [
+        secureStoreProvider.overrideWithValue(secure),
+        marcaDeInstalacaoProvider.overrideWithValue(
+          ArquivoMarcaDeInstalacao(diretorio: () async => temp),
+        ),
+      ],
+    );
+
+    final id = await c.read(sessionStoreProvider).instalacaoId();
+
+    expect(id, isNot('id-antigo'));
+    expect(secure.values.containsKey('segepes.sessao'), isFalse);
+    expect(
+      await ArquivoMarcaDeInstalacao(diretorio: () async => temp).existe(),
+      isTrue,
+    );
+  });
+
+  test('sem marca configurada (padrão dos testes) nada é apagado', () async {
+    final secure = InMemorySecureStore();
+    secure.values['segepes.instalacao_id'] = 'id-antigo';
+    final c = criar(
+      InMemoryCacheStore(),
+      extra: [secureStoreProvider.overrideWithValue(secure)],
+    );
+    expect(await c.read(sessionStoreProvider).instalacaoId(), 'id-antigo');
   });
 }
 

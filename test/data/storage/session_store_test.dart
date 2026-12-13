@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:segepes_app/data/models/sessao.dart';
+import 'package:segepes_app/data/storage/marca_de_instalacao.dart';
 import 'package:segepes_app/data/storage/session_store.dart';
 
 import '../../support/fake_secure_store.dart';
@@ -193,4 +195,165 @@ void main() {
       expect(lento.writeCount, 1);
     });
   });
+
+  group('instalação nova (marca de primeira execução)', () {
+    late _MarcaFalsa marca;
+
+    Future<void> preencherDeInstalacaoAnterior() async {
+      secure.values[SessionStore.chaveSessao] = jsonEncode(
+        sessaoExemplo().toJson(),
+      );
+      secure.values[SessionStore.chaveInstalacao] = 'id-antigo';
+      secure.values[SessionStore.chaveBanco] = 'chave-antiga';
+    }
+
+    setUp(() => marca = _MarcaFalsa());
+
+    test('sem a marca: apaga sessão, id da instalação e chave do banco, '
+        'gera id novo e grava a marca', () async {
+      await preencherDeInstalacaoAnterior();
+      final s = SessionStore(
+        secure,
+        uuidGenerator: () => 'id-novo',
+        marca: marca,
+      );
+
+      expect(await s.load(), isNull);
+      expect(await s.instalacaoId(), 'id-novo');
+      final chave = await s.chaveBancoLocal();
+      expect(chave, isNot('chave-antiga'));
+      expect(base64Decode(chave), hasLength(32));
+      expect(marca.marcada, isTrue);
+      expect(marca.marcacoes, 1);
+    });
+
+    test('com a marca: nada é apagado', () async {
+      await preencherDeInstalacaoAnterior();
+      marca.marcada = true;
+      final s = SessionStore(
+        secure,
+        uuidGenerator: () => 'id-novo',
+        marca: marca,
+      );
+
+      expect(await s.load(), sessaoExemplo());
+      expect(await s.instalacaoId(), 'id-antigo');
+      expect(await s.chaveBancoLocal(), 'chave-antiga');
+      expect(marca.marcacoes, 0);
+    });
+
+    test(
+      'a limpeza roda uma vez mesmo com load e instalacaoId em corrida',
+      () async {
+        await preencherDeInstalacaoAnterior();
+        final lento = InMemorySecureStore(
+          latency: const Duration(milliseconds: 2),
+        )..values.addAll(secure.values);
+        var ids = 0;
+        final s = SessionStore(
+          lento,
+          uuidGenerator: () => 'id-${++ids}',
+          marca: marca,
+        );
+
+        final r = await Future.wait<Object?>([
+          s.load(),
+          s.instalacaoId(),
+          s.chaveBancoLocal(),
+          s.load(),
+        ]);
+
+        expect(r[0], isNull);
+        expect(r[1], 'id-1');
+        expect(r[3], isNull);
+        expect(marca.consultas, 1);
+        expect(marca.marcacoes, 1);
+        expect(ids, 1);
+      },
+    );
+
+    test('save antes de qualquer leitura não é apagado depois', () async {
+      await preencherDeInstalacaoAnterior();
+      final s = SessionStore(secure, marca: marca);
+      final nova = sessaoExemplo(access: 'access-novo');
+
+      await s.save(nova);
+
+      expect(await s.load(), nova);
+      expect(marca.marcada, isTrue);
+    });
+
+    test('falha ao consultar a marca não apaga nada e não trava', () async {
+      await preencherDeInstalacaoAnterior();
+      marca.erroAoConsultar = StateError('disco');
+      final s = SessionStore(secure, marca: marca);
+
+      expect(await s.load(), sessaoExemplo());
+      expect(await s.instalacaoId(), 'id-antigo');
+      expect(marca.marcacoes, 0);
+    });
+
+    test('falha ao apagar não grava a marca (tenta de novo na próxima '
+        'abertura)', () async {
+      await preencherDeInstalacaoAnterior();
+      final falho = _StoreQueFalhaAoApagar()..values.addAll(secure.values);
+      final s = SessionStore(falho, marca: marca);
+
+      await expectLater(s.load(), completes);
+      expect(marca.marcacoes, 0);
+    });
+  });
+
+  group('ArquivoMarcaDeInstalacao', () {
+    late Directory dir;
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('marca_instalacao_');
+      addTearDown(() => dir.delete(recursive: true));
+    });
+
+    test('ausente até marcar; depois existe', () async {
+      final m = ArquivoMarcaDeInstalacao(diretorio: () async => dir);
+      expect(await m.existe(), isFalse);
+      await m.marcar();
+      expect(await m.existe(), isTrue);
+      expect(
+        await ArquivoMarcaDeInstalacao(diretorio: () async => dir).existe(),
+        isTrue,
+      );
+    });
+
+    test('marcar cria o diretório se ele ainda não existe', () async {
+      final sub = Directory('${dir.path}/ainda_nao_existe');
+      final m = ArquivoMarcaDeInstalacao(diretorio: () async => sub);
+      await m.marcar();
+      expect(await m.existe(), isTrue);
+    });
+  });
+}
+
+class _MarcaFalsa implements MarcaDeInstalacao {
+  bool marcada = false;
+  int consultas = 0;
+  int marcacoes = 0;
+  Object? erroAoConsultar;
+
+  @override
+  Future<bool> existe() async {
+    consultas++;
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    if (erroAoConsultar != null) throw erroAoConsultar!;
+    return marcada;
+  }
+
+  @override
+  Future<void> marcar() async {
+    marcacoes++;
+    marcada = true;
+  }
+}
+
+class _StoreQueFalhaAoApagar extends InMemorySecureStore {
+  @override
+  Future<void> delete(String key) async => throw StateError('keystore');
 }

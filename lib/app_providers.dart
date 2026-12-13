@@ -16,6 +16,7 @@ import 'data/repositories/aluno_repository.dart';
 import 'data/repositories/notificacoes_repository.dart';
 import 'data/repositories/solicitacao_arquivo_store.dart';
 import 'data/storage/device_info.dart';
+import 'data/storage/marca_de_instalacao.dart';
 import 'data/storage/secure_store.dart';
 import 'data/storage/session_store.dart';
 import 'features/auth/auth_controller.dart';
@@ -28,11 +29,19 @@ final secureStoreProvider = Provider<SecureKeyValueStore>(
   (ref) => FlutterSecureKeyValueStore(),
 );
 
+/// Marca de primeira execução (instalação nova apaga o que sobrou no
+/// armazenamento seguro). Padrão `null` (sem conferência), para testes sem
+/// `path_provider`; o `main.dart` sobrescreve com [ArquivoMarcaDeInstalacao].
+final marcaDeInstalacaoProvider = Provider<MarcaDeInstalacao?>((ref) => null);
+
 /// UMA única instância de [SessionStore] para o app inteiro: a guarda contra
-/// corrida do `instalacaoId`/`chaveBancoLocal` vale por instância. Não
-/// observa nada, para nunca ser recriado.
+/// corrida do `instalacaoId`/`chaveBancoLocal` e a limpeza de instalação
+/// nova valem por instância. Não observa nada, para nunca ser recriado.
 final sessionStoreProvider = Provider<SessionStore>(
-  (ref) => SessionStore(ref.read(secureStoreProvider)),
+  (ref) => SessionStore(
+    ref.read(secureStoreProvider),
+    marca: ref.read(marcaDeInstalacaoProvider),
+  ),
 );
 
 /// Adapter HTTP dos dois Dio; `null` usa o padrão do Dio. Existe para
@@ -141,7 +150,8 @@ final limparCachesProvider = Provider<Future<void> Function()>((ref) {
 });
 
 /// Gancho chamado quando a sessão local termina (logout ou expiração).
-/// Padrão: nada.
+/// Padrão: nada (testes sem binding); o `main.dart` sobrescreve com
+/// `limparImagensDecodificadas`.
 final aoEncerrarSessaoProvider = Provider<Future<void> Function()>(
   (ref) => () async {},
 );
