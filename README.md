@@ -1,0 +1,27 @@
+# mobile-segepes
+
+Aplicativo Flutter do SEGEPES (alunos e professores dos CEETs).
+
+- **Estado:** perfil **Aluno** completo (login, boletim, frequência, horário, conteúdos, carteirinha, solicitações, notificações). O perfil **Professor** tem só uma tela provisória; chamada e notas offline são a fase 3.
+- **Backend:** API `/api/app/v1` do SEGEPES.Web (repositório do site). O contrato está em [docs/API_APP_V1.md](docs/API_APP_V1.md), cópia de referência. A fonte de verdade fica no repositório do backend.
+- **Guia completo** (ambiente, build, push, segurança e checklist no aparelho): [docs/APP_FLUTTER.md](docs/APP_FLUTTER.md).
+
+## Começando
+
+Flutter na versão do arquivo [`.flutter-version`](.flutter-version) (hoje 3.50.3 / Dart 3.14.3, canal estável). Para compilar release no Android, use JDK 21.
+
+```
+flutter pub get
+flutter analyze
+flutter test
+flutter run --dart-define=API_BASE_URL=https://<host>/api/app/v1
+```
+
+`API_BASE_URL` é obrigatório e aponta para o servidor onde a API do app está implantada. Para não repetir, crie `.dart_defines.json` (ignorado pelo git) e use `--dart-define-from-file`.
+
+## Regras do projeto
+
+- Nunca commitar segredos: chaves de assinatura, `key.properties`, `google-services.json`, `GoogleService-Info.plist`, CPFs, senhas ou tokens reais.
+- Toda a interface importa `package:material_ui/material_ui.dart`, nunca `package:flutter/material.dart`.
+- O app não calcula nota, média, situação nem frequência: exibe o que o servidor devolve.
+- Teste em aparelho com um aluno de teste. Credenciais são digitadas na hora, nunca guardadas aqui.
