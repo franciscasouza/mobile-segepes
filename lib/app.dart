@@ -1,24 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/ui/tema.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/shell/router.dart';
 import 'push/push_coordinator.dart';
-
-const _semente = Color(0xFF1B5E9E);
-
-ThemeData temaClaro() => ThemeData(
-  useMaterial3: true,
-  colorScheme: ColorScheme.fromSeed(seedColor: _semente),
-);
-
-ThemeData temaEscuro() => ThemeData(
-  useMaterial3: true,
-  colorScheme: ColorScheme.fromSeed(
-    seedColor: _semente,
-    brightness: Brightness.dark,
-  ),
-);
 
 /// Raiz do app: tema Material 3, pt-BR e roteador. Dispara `restaurar()` uma
 /// vez depois do primeiro frame (nunca bloqueia o `runApp`) e liga o push à
@@ -64,6 +51,14 @@ class _SegepesAppState extends ConsumerState<SegepesApp> {
       supportedLocales: const [Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: ref.watch(routerProvider),
+      // Ícones da barra de status conforme o tema. Telas sobre fundo de cor
+      // (a splash) declaram o próprio estilo, que vence este.
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: Theme.of(context).brightness == Brightness.dark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
+        child: child!,
+      ),
     );
   }
 }

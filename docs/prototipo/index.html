@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEGEPES · Protótipo do app</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Tokens copiados do site SEGEPES (segepes.com.br: variáveis --sg-* e --pc-*) */
+:root{
+  --sg-primary:#0e8ded; --sg-primary-hover:#0a6cb5; --sg-primary-light:#3ea5f5; --sg-primary-bg:rgba(14,141,237,.1);
+  --sg-secondary:#39465f; --sg-secondary-light:#5a6a85;
+  --sg-success:#28a745; --sg-success-bg:rgba(40,167,69,.1);
+  --sg-warning:#f4c22b; --sg-warning-bg:rgba(244,194,43,.18);
+  --sg-danger:#f44236;  --sg-danger-bg:rgba(244,66,54,.1);
+  --sg-info:#3ebfea;    --sg-info-bg:rgba(62,191,234,.12);
+  --heading:#1d2630; --text:#39465f; --muted:#8996a4;
+  --bg:#f4f7fa; --surface:#fff; --surface-2:#f8fafc; --border:#dbe0e5; --border-light:#e9ecef;
+  --card-shadow:0 8px 24px rgba(27,46,94,.08);
+  --brand-gradient:linear-gradient(160deg,#81c8fa 0%,#3ea5f5 45%,#5ab5f7 100%);
+  --radius:8px; --radius-lg:14px;
+}
+/* Tema escuro: mesmas cores escuras da tela de login do site (#131920, #1a202c, #4a5568, #e2e8f0) */
+[data-tema="escuro"]{
+  --heading:#e2e8f0; --text:#bfbfbf; --muted:#8996a4;
+  --bg:#131920; --surface:#1d2630; --surface-2:#1a202c; --border:#3e4853; --border-light:#2a333d;
+  --card-shadow:0 8px 24px rgba(0,0,0,.25);
+  --sg-primary-bg:rgba(14,141,237,.18);
+  --neutro-bg:#2a333d; --sg-secondary:#bec8d0;
+}
+[data-tema="escuro"] .tag.ok{color:#48c767}
+[data-tema="escuro"] .tag.aviso,[data-tema="escuro"] .offline{color:#ffd54f}
+[data-tema="escuro"] .tag.erro{color:#ef5350}
+[data-tema="escuro"] .tag.info{color:#82d4fa}
+[data-tema="escuro"] .tag.neutra,[data-tema="escuro"] .barra{background:var(--neutro-bg)}
+[data-tema="escuro"] .foto{background:linear-gradient(180deg,#3e4853,#5b6b79)}
+[data-tema="escuro"] .aviso-fase{color:#78d2f0}
+[data-tema="escuro"] .barra .min{background:#bec8d0}
+[data-tema="escuro"] .icone-circ[style*="#eef1f4"]{background:var(--neutro-bg)!important}
+[data-tema="escuro"] .campo select option{background:#1d2630}
+.tema-toggle{display:flex;background:#1d2630;border-radius:8px;padding:3px;margin-bottom:8px}
+.tema-toggle button{flex:1;padding:7px;border-radius:6px;font-size:13px;color:#8996a4}
+.tema-toggle button.ativo{background:var(--sg-primary);color:#fff}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Public Sans",sans-serif;background:#131920;color:var(--text);min-height:100vh;display:flex;gap:40px;justify-content:center;align-items:center;padding:32px}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+input,select,textarea{font:inherit}
+
+/* Índice das telas */
+.indice{width:240px;color:#bfbfbf;align-self:flex-start;position:sticky;top:32px}
+.indice .marca{display:flex;align-items:center;gap:10px;margin-bottom:24px;color:#fff}
+.indice h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#5b6b79;margin:18px 0 6px}
+.indice a{display:block;padding:7px 10px;border-radius:6px;color:#bfbfbf;text-decoration:none;font-size:14px}
+.indice a:hover{background:#1d2630;color:#fff}
+.indice a.ativo{background:rgba(14,141,237,.18);color:#82d4fa}
+.indice p{font-size:12px;color:#5b6b79;margin-top:24px;line-height:1.5}
+
+/* Logo (mesmo desenho do site) */
+.logo{display:flex;align-items:center;gap:10px}
+.logo-badge{width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,.22);display:grid;place-items:center;color:#fff}
+.logo-badge svg{width:22px;height:22px}
+.logo-word{font-weight:700;font-size:20px;letter-spacing:.02em;color:#fff}
+.indice .logo-badge{background:var(--sg-primary)}
+
+/* Aparelho */
+.aparelho{width:390px;height:844px;border-radius:48px;background:#000;padding:12px;box-shadow:0 30px 80px rgba(0,0,0,.5);flex-shrink:0}
+.tela{width:100%;height:100%;border-radius:38px;overflow:hidden;background:var(--bg);position:relative;display:flex;flex-direction:column}
+.status{height:44px;display:flex;justify-content:space-between;align-items:center;padding:0 28px;font-size:14px;font-weight:600;color:var(--heading);flex-shrink:0}
+.status.claro{color:#fff}
+.status .ic{display:flex;gap:6px;align-items:center}
+
+/* Estrutura das telas */
+.pagina{display:none;flex:1;flex-direction:column;min-height:0}
+.pagina.ativa{display:flex}
+.appbar{display:flex;align-items:center;gap:4px;padding:4px 8px 8px 16px;flex-shrink:0}
+.appbar h1{font-size:20px;font-weight:600;color:var(--heading);flex:1}
+.appbar .voltar{margin-left:-8px}
+.icon-btn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--sg-secondary);position:relative}
+.icon-btn:hover{background:var(--sg-primary-bg)}
+.icon-btn svg{width:22px;height:22px}
+.badge-n{position:absolute;top:5px;right:4px;background:var(--sg-danger);color:#fff;font-size:10px;font-weight:700;min-width:16px;height:16px;border-radius:8px;display:grid;place-items:center;padding:0 4px}
+.conteudo{flex:1;overflow-y:auto;padding:4px 16px 24px}
+.conteudo::-webkit-scrollbar{width:0}
+
+/* Navegação inferior */
+.nav{display:flex;background:var(--surface);border-top:1px solid var(--border-light);padding:8px 4px 22px;flex-shrink:0}
+.nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:500;color:var(--muted)}
+.nav .pill{width:56px;height:30px;border-radius:15px;display:grid;place-items:center}
+.nav svg{width:22px;height:22px}
+.nav button.ativo{color:var(--sg-primary)}
+.nav button.ativo .pill{background:var(--sg-primary-bg)}
+
+/* Componentes */
+.card{background:var(--surface);border-radius:var(--radius-lg);box-shadow:var(--card-shadow);padding:16px;margin-bottom:12px}
+.card.clicavel{cursor:pointer;transition:transform .15s}
+.card.clicavel:active{transform:scale(.98)}
+.secao{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:18px 4px 8px}
+.chip-turma{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;margin-bottom:12px;cursor:pointer}
+.chip-turma .t{flex:1}
+.chip-turma .t b{display:block;color:var(--heading);font-size:14px;font-weight:600}
+.chip-turma .t span{font-size:12px;color:var(--muted)}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:3px 9px;border-radius:20px;white-space:nowrap}
+.tag.ok{background:var(--sg-success-bg);color:#1e7e34}
+.tag.aviso{background:var(--sg-warning-bg);color:#9a7406}
+.tag.erro{background:var(--sg-danger-bg);color:#c62828}
+.tag.info{background:var(--sg-primary-bg);color:var(--sg-primary-hover)}
+.tag.neutra{background:#eef1f4;color:var(--sg-secondary-light)}
+.linha{display:flex;align-items:center;gap:12px}
+.linha .flex{flex:1;min-width:0}
+.titulo{font-weight:600;color:var(--heading);font-size:15px}
+.sub{font-size:13px;color:var(--muted);margin-top:2px}
+.nota{font-size:22px;font-weight:700;color:var(--heading);text-align:right}
+.nota small{display:block;font-size:11px;font-weight:500;color:var(--muted)}
+.resumo{background:var(--brand-gradient);color:#fff;border-radius:var(--radius-lg);padding:18px;margin-bottom:12px;position:relative;overflow:hidden}
+.resumo::after{content:"";position:absolute;width:180px;height:180px;border-radius:50%;background:rgba(255,255,255,.12);right:-50px;top:-70px}
+.resumo .k{font-size:12px;opacity:.9}
+.resumo .v{font-size:24px;font-weight:700}
+.resumo .grade{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px;position:relative;z-index:1}
+.resumo .sit{display:inline-block;background:rgba(255,255,255,.25);padding:4px 10px;border-radius:20px;font-weight:600;font-size:13px;position:relative;z-index:1}
+.barra{height:6px;border-radius:3px;background:#eef1f4;margin-top:10px;position:relative;overflow:visible}
+.barra i{display:block;height:100%;border-radius:3px;background:var(--sg-primary)}
+.barra.ok i{background:var(--sg-success)}.barra.aviso i{background:var(--sg-warning)}.barra.erro i{background:var(--sg-danger)}
+.barra .min{position:absolute;top:-3px;width:2px;height:12px;background:var(--sg-secondary)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:48px;border-radius:var(--radius);background:var(--sg-primary);color:#fafafa;font-weight:600;font-size:16px;border:1px solid var(--sg-primary)}
+.btn:hover{background:var(--sg-primary-hover)}
+.btn.contorno{background:transparent;color:var(--sg-primary)}
+.btn.perigo{background:transparent;color:var(--sg-danger);border-color:var(--sg-danger-bg)}
+.campo{margin-bottom:16px}
+.campo label{display:block;font-size:14px;font-weight:600;color:var(--heading);margin-bottom:6px}
+.campo input,.campo select,.campo textarea{width:100%;height:48px;border-radius:var(--radius);border:1px solid var(--border);padding:0 14px;font-size:16px;color:var(--heading);background:var(--surface)}
+.campo textarea{height:96px;padding:12px 14px;resize:none}
+.campo input:focus,.campo select:focus,.campo textarea:focus{outline:none;border-color:var(--sg-primary);box-shadow:0 0 0 3px var(--sg-primary-bg)}
+.fab{position:absolute;right:20px;bottom:100px;height:56px;padding:0 20px 0 16px;border-radius:16px;background:var(--sg-primary);color:#fff;font-weight:600;display:flex;align-items:center;gap:8px;box-shadow:0 8px 20px rgba(14,141,237,.4)}
+.fab svg{width:22px;height:22px}
+.dias{display:flex;gap:8px;margin-bottom:14px}
+.dias button{flex:1;height:56px;border-radius:12px;background:var(--surface);border:1px solid var(--border);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;color:var(--muted)}
+.dias button b{font-size:16px;color:var(--heading)}
+.dias button.ativo{background:var(--sg-primary);border-color:var(--sg-primary);color:#e3f2fd}
+.dias button.ativo b{color:#fff}
+.aula{display:flex;gap:12px;margin-bottom:10px}
+.aula .hora{width:52px;text-align:right;font-size:13px;font-weight:600;color:var(--heading);padding-top:14px}
+.aula .hora span{display:block;font-weight:400;color:var(--muted)}
+.aula .card{flex:1;margin:0;border-left:4px solid var(--sg-primary)}
+.aula .card.intervalo{border-left-color:var(--border);box-shadow:none;background:transparent;border:1px dashed var(--border);padding:10px 16px;color:var(--muted);font-size:13px}
+.avatar{width:44px;height:44px;border-radius:50%;background:var(--sg-primary-bg);color:var(--sg-primary);display:grid;place-items:center;font-weight:700;flex-shrink:0}
+.icone-circ{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex-shrink:0}
+.icone-circ svg{width:20px;height:20px}
+.lista-item{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--border-light)}
+.lista-item:last-child{border-bottom:0}
+.nao-lida{position:relative}
+.nao-lida::before{content:"";position:absolute;left:-8px;top:22px;width:6px;height:6px;border-radius:50%;background:var(--sg-primary)}
+.msg{max-width:82%;padding:10px 12px;border-radius:12px;font-size:14px;margin-bottom:8px;line-height:1.4}
+.msg.eu{margin-left:auto;background:var(--sg-primary);color:#fff;border-bottom-right-radius:4px}
+.msg.sec{background:var(--surface);color:var(--heading);box-shadow:var(--card-shadow);border-bottom-left-radius:4px}
+.msg small{display:block;font-size:11px;opacity:.7;margin-top:4px}
+.timeline{position:relative;padding-left:22px}
+.timeline::before{content:"";position:absolute;left:6px;top:6px;bottom:6px;width:2px;background:var(--border)}
+.timeline div{position:relative;margin-bottom:14px;font-size:14px;color:var(--heading)}
+.timeline div::before{content:"";position:absolute;left:-21px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:2px solid var(--border)}
+.timeline div.feito::before{background:var(--sg-primary);border-color:var(--sg-primary)}
+.timeline small{display:block;color:var(--muted);font-size:12px}
+.offline{display:flex;align-items:center;gap:8px;background:var(--sg-warning-bg);color:#7a5c04;font-size:13px;padding:8px 12px;border-radius:var(--radius);margin-bottom:12px}
+
+/* Login */
+#login{background:var(--surface)}
+.login-topo{background:var(--brand-gradient);padding:8px 24px 64px;position:relative;overflow:hidden;color:#fff;margin-top:-44px;padding-top:60px}
+.login-topo svg.decor{position:absolute;inset:0;width:100%;height:100%;fill:#fff}
+.login-topo h2{font-size:26px;font-weight:600;margin-top:40px;line-height:1.25;position:relative}
+.login-topo p{font-size:14px;opacity:.92;margin-top:8px;line-height:1.5;position:relative}
+.login-form{background:var(--surface);border-radius:24px 24px 0 0;margin-top:-28px;position:relative;padding:28px 24px;flex:1}
+.login-form h3{font-size:22px;color:var(--heading);font-weight:600}
+.login-form .sub{margin-bottom:22px}
+.senha{position:relative}
+.senha button{position:absolute;right:6px;top:6px;width:36px;height:36px;border-radius:6px;color:var(--sg-primary);display:grid;place-items:center}
+.esqueci{display:block;text-align:right;font-size:14px;color:var(--sg-primary);text-decoration:none;margin:-6px 0 22px}
+.rodape-login{text-align:center;font-size:12px;color:var(--muted);margin-top:28px}
+
+/* Carteirinha */
+.carteira{border-radius:20px;overflow:hidden;background:var(--surface);box-shadow:0 16px 40px rgba(27,46,94,.18)}
+.carteira .topo{background:var(--brand-gradient);padding:18px;color:#fff;position:relative;overflow:hidden}
+.carteira .topo::after{content:"";position:absolute;width:160px;height:160px;border-radius:50%;background:rgba(255,255,255,.14);right:-40px;top:-60px}
+.carteira .corpo{padding:18px;display:flex;gap:16px}
+.foto{width:96px;height:120px;border-radius:12px;background:linear-gradient(180deg,#dbe0e5,#bec8d0);display:grid;place-items:center;color:#fff;font-size:34px;font-weight:700;flex-shrink:0}
+.carteira dl{font-size:12px;color:var(--muted)}
+.carteira dd{font-size:14px;font-weight:600;color:var(--heading);margin-bottom:8px}
+.qr{display:grid;grid-template-columns:repeat(21,1fr);width:150px;height:150px;margin:0 auto;gap:0}
+.qr i{background:#fff}.qr i.p{background:#000}
+
+/* Professor */
+.presenca{display:flex;gap:6px}
+.presenca button{width:40px;height:36px;border-radius:8px;border:1px solid var(--border);font-weight:700;color:var(--muted);background:var(--surface)}
+.presenca button.p.on{background:var(--sg-success);border-color:var(--sg-success);color:#fff}
+.presenca button.f.on{background:var(--sg-danger);border-color:var(--sg-danger);color:#fff}
+.aviso-fase{font-size:12px;background:var(--sg-info-bg);color:#0a6c8f;padding:8px 12px;border-radius:var(--radius);margin-bottom:12px}
+
+/* Splash */
+#splash{background:var(--brand-gradient);margin-top:-44px;position:relative;overflow:hidden;color:#fff;align-items:center;justify-content:center}
+#splash svg.decor{position:absolute;inset:0;width:100%;height:100%;fill:#fff}
+.splash-centro{position:relative;display:flex;flex-direction:column;align-items:center}
+.splash-badge{width:96px;height:96px;border-radius:26px;background:rgba(255,255,255,.22);display:grid;place-items:center;box-shadow:0 12px 32px rgba(10,108,181,.25)}
+.splash-badge svg{width:56px;height:56px;color:#fff}
+.splash-word{font-size:34px;font-weight:700;letter-spacing:.04em;margin-top:18px}
+.splash-lema{font-size:14px;opacity:.92;margin-top:6px}
+.splash-rodape{position:absolute;bottom:48px;display:flex;flex-direction:column;align-items:center;gap:16px;font-size:12px;opacity:.9}
+.spinner{width:26px;height:26px;border-radius:50%;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;animation:gira 1s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+#splash.anim .splash-badge{animation:surge .7s cubic-bezier(.2,.9,.3,1.2) both}
+#splash.anim .splash-word{animation:sobe .6s .25s ease-out both}
+#splash.anim .splash-lema{animation:sobe .6s .4s ease-out both}
+@keyframes surge{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+@keyframes sobe{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+
+/* Professor */
+html:not([data-tema="escuro"]){--neutro-bg:#eef1f4}
+.segmentado{display:flex;background:var(--neutro-bg);border-radius:10px;padding:3px;margin-bottom:12px}
+.segmentado button{flex:1;height:36px;border-radius:8px;font-size:14px;font-weight:600;color:var(--muted)}
+.segmentado button.ativo{background:var(--surface);color:var(--sg-primary);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.sync{display:flex;align-items:center;gap:12px;background:var(--sg-warning-bg);color:#7a5c04;padding:12px 14px;border-radius:var(--radius-lg);margin-bottom:4px;cursor:pointer}
+.sync .flex{flex:1}.sync b{display:block;font-size:14px}.sync span{font-size:12px;opacity:.85}
+[data-tema="escuro"] .sync{color:#ffd54f}
+.nota-input{width:64px;height:40px;border-radius:8px;border:1px solid var(--border);text-align:center;font-size:16px;font-weight:600;color:var(--heading);background:var(--surface)}
+.nota-input:focus{outline:none;border-color:var(--sg-primary);box-shadow:0 0 0 3px var(--sg-primary-bg)}
+.nota-input.erro{border-color:var(--sg-danger)}
+.toast{position:absolute;left:50%;bottom:110px;transform:translate(-50%,20px);background:#1d2630;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+[data-tema="escuro"] .toast{background:#e2e8f0;color:#131920}
+
+@media (max-width:760px){.indice{display:none}body{padding:0}}
+</style>
+</head>
+<body>
+
+<!-- Ícones (traço, mesmo estilo do logo do site) -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-cap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="M6 10.5V16c0 1.5 2.5 3 6 3s6-1.5 6-3v-5.5"/><path d="M22 8v6"/></symbol>
+    <symbol id="i-boletim" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M4 12h10M4 18h6"/><path d="m15 17 2 2 4-4"/></symbol>
+    <symbol id="i-freq" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="i-relogio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+    <symbol id="i-sino" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
+    <symbol id="i-cracha" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.5-1.5 1.7-2 3-2s2.5.5 3 2M15 10h3M15 13h3"/></symbol>
+    <symbol id="i-pessoa" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.2 18.4c1.2-2 3.3-3.1 5.8-3.1s4.6 1.1 5.8 3.1"/></symbol>
+    <symbol id="i-voltar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></symbol>
+    <symbol id="i-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-baixo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-mais" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-olho" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-clipe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7L10.2 17a1.7 1.7 0 0 1-2.4-2.4L15.5 7"/></symbol>
+    <symbol id="i-cel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+    <symbol id="i-cadeado" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-sair" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+    <symbol id="i-livro" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></symbol>
+    <symbol id="i-nuvem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H8a5 5 0 1 1 1-9.9A6 6 0 0 1 20 12a3.5 3.5 0 0 1-2.5 7z"/><path d="m3 3 18 18"/></symbol>
+  </defs>
+</svg>
+
+<nav class="indice" id="indice">
+  <div class="marca logo"><div class="logo-badge"><svg><use href="#i-cap"/></svg></div><span class="logo-word">SEGEPES</span></div>
+  <h3>Tema</h3>
+  <div class="tema-toggle" id="tema"><button data-t="claro">☀ Claro</button><button data-t="escuro">☾ Escuro</button></div>
+  <h3>Acesso</h3>
+  <a href="#splash">Splash</a>
+  <a href="#login">Login</a>
+  <a href="#escolher-perfil">Escolher perfil</a>
+  <a href="#trocar-senha">Troca de senha obrigatória</a>
+  <h3>Aluno</h3>
+  <a href="#boletim">Boletim</a>
+  <a href="#conteudos">Conteúdos da disciplina</a>
+  <a href="#frequencia">Frequência</a>
+  <a href="#horario">Horário</a>
+  <a href="#solicitacoes">Solicitações</a>
+  <a href="#solicitacao">Detalhe da solicitação</a>
+  <a href="#nova-solicitacao">Nova solicitação</a>
+  <a href="#carteirinha">Carteirinha</a>
+  <h3>Professor</h3>
+  <a href="#prof-hoje">Hoje</a>
+  <a href="#prof-turmas">Turmas</a>
+  <a href="#prof-turma">Diário da turma</a>
+  <a href="#chamada">Chamada</a>
+  <a href="#prof-notas">Notas</a>
+  <a href="#prof-avaliacao">Lançar notas</a>
+  <a href="#prof-envios">Envios (offline)</a>
+  <h3>Comum</h3>
+  <a href="#notificacoes">Notificações</a>
+  <a href="#conta">Conta e troca de perfil</a>
+  <p>Protótipo navegável. Cores, tipografia (Public Sans) e logo seguem o site SEGEPES. Dados fictícios.</p>
+</nav>
+
+<div class="aparelho">
+<div class="tela">
+  <div class="status" id="status"><span>9:41</span><span class="ic">
+    <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+    <svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="8" rx="2" fill="currentColor"/><rect x="24" y="4" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg>
+  </span></div>
+
+  <!-- SPLASH -->
+  <section class="pagina" id="splash">
+    <svg class="decor" viewBox="0 0 320 700" preserveAspectRatio="none" aria-hidden="true"><circle cx="300" cy="40" r="150" opacity=".10"/><circle cx="10" cy="260" r="80" opacity=".08"/><circle cx="290" cy="620" r="190" opacity=".10"/><circle cx="30" cy="690" r="60" opacity=".07"/></svg>
+    <div class="splash-centro">
+      <div class="splash-badge"><svg><use href="#i-cap"/></svg></div>
+      <div class="splash-word">SEGEPES</div>
+      <div class="splash-lema">Toda a rotina acadêmica em um só lugar</div>
+    </div>
+    <div class="splash-rodape"><div class="spinner"></div><span>© 2026 SEGEPES</span></div>
+  </section>
+
+  <!-- LOGIN -->
+  <section class="pagina" id="login">
+    <div class="login-topo">
+      <svg class="decor" viewBox="0 0 320 300" preserveAspectRatio="none" aria-hidden="true"><circle cx="300" cy="30" r="130" opacity=".10"/><circle cx="20" cy="150" r="70" opacity=".08"/><circle cx="280" cy="300" r="120" opacity=".10"/></svg>
+      <div class="logo" style="position:relative"><div class="logo-badge"><svg><use href="#i-cap"/></svg></div><span class="logo-word">SEGEPES</span></div>
+      <h2>Toda a rotina acadêmica em um só lugar</h2>
+      <p>Boletim, frequência, horário e documentos na palma da mão.</p>
+    </div>
+    <div class="login-form">
+      <h3>Bem-vindo de volta</h3>
+      <p class="sub">Entre com seu CPF e senha para continuar</p>
+      <div class="campo"><label>CPF</label><input inputmode="numeric" placeholder="000.000.000-00"></div>
+      <div class="campo"><label>Senha</label><div class="senha"><input type="password" placeholder="Sua senha"><button type="button" aria-label="Mostrar senha"><svg width="20" height="20"><use href="#i-olho"/></svg></button></div></div>
+      <a href="#" class="esqueci" onclick="return false">Esqueceu sua senha?</a>
+      <button class="btn" onclick="ir('escolher-perfil')">Entrar</button>
+      <p class="rodape-login">© 2026 SEGEPES</p>
+    </div>
+  </section>
+
+  <!-- TROCAR SENHA -->
+  <section class="pagina" id="trocar-senha">
+    <div class="appbar"><h1>Defina uma nova senha</h1></div>
+    <div class="conteudo">
+      <div class="card" style="display:flex;gap:12px;align-items:flex-start">
+        <div class="icone-circ" style="background:var(--sg-warning-bg);color:#9a7406"><svg><use href="#i-cadeado"/></svg></div>
+        <p style="font-size:14px;line-height:1.5">Por segurança, você precisa trocar a senha provisória antes de usar o app.</p>
+      </div>
+      <div class="campo"><label>Senha atual</label><input type="password" placeholder="Senha provisória"></div>
+      <div class="campo"><label>Nova senha</label><input type="password" placeholder="Mínimo de 8 caracteres"></div>
+      <div class="campo"><label>Confirme a nova senha</label><input type="password" placeholder="Repita a nova senha"></div>
+      <button class="btn" onclick="ir('boletim')">Salvar e continuar</button>
+      <button class="btn perigo" style="margin-top:10px" onclick="ir('login')">Sair</button>
+    </div>
+  </section>
+
+  <!-- BOLETIM -->
+  <section class="pagina aba" id="boletim" data-aba="boletim">
+    <div class="appbar"><h1>Boletim</h1>
+      <button class="icon-btn" onclick="ir('carteirinha')" aria-label="Carteirinha"><svg><use href="#i-cracha"/></svg></button>
+      <button class="icon-btn" onclick="ir('notificacoes')" aria-label="Notificações"><svg><use href="#i-sino"/></svg><span class="badge-n">3</span></button>
+      <button class="icon-btn" onclick="ir('conta')" aria-label="Conta"><svg><use href="#i-pessoa"/></svg></button>
+    </div>
+    <div class="conteudo">
+      <div class="chip-turma"><div class="icone-circ" style="background:var(--sg-primary-bg);color:var(--sg-primary)"><svg><use href="#i-cap"/></svg></div><div class="t"><b>Técnico em Informática</b><span>Turma INF-2026A · 2026</span></div><svg width="20" height="20" style="color:var(--muted)"><use href="#i-baixo"/></svg></div>
+      <div class="resumo">
+        <span class="sit">Em andamento</span>
+        <div class="grade">
+          <div><div class="k">Nota total</div><div class="v">276,0</div></div>
+          <div><div class="k">Frequência</div><div class="v">91%</div></div>
+          <div><div class="k">Mínimo</div><div class="v" style="font-size:16px;padding-top:6px">60 · 75%</div></div>
+        </div>
+      </div>
+      <div class="secao">Módulo I</div>
+      <div class="card clicavel" onclick="ir('conteudos')"><div class="linha"><div class="flex"><div class="titulo">Lógica de Programação</div><div class="sub">80 h</div><div style="margin-top:8px"><span class="tag neutra">Concluido</span></div></div><div class="nota">85,0<small>nota final</small></div></div></div>
+      <div class="card clicavel" onclick="ir('conteudos')"><div class="linha"><div class="flex"><div class="titulo">Fundamentos de Hardware</div><div class="sub">60 h</div><div style="margin-top:8px"><span class="tag neutra">Concluido</span></div></div><div class="nota">72,0<small>nota final</small></div></div></div>
+      <div class="card"><div class="linha"><div class="flex"><div class="titulo">Inglês Instrumental</div><div class="sub">40 h</div><div style="margin-top:8px"><span class="tag neutra">Dispensado</span></div></div><div class="nota" style="color:var(--muted)">—</div></div></div>
+      <div class="secao">Módulo II</div>
+      <div class="card clicavel" onclick="ir('conteudos')"><div class="linha"><div class="flex"><div class="titulo">Banco de Dados</div><div class="sub">80 h</div><div style="margin-top:8px"><span class="tag info">Em andamento</span></div></div><div class="nota">68,0<small>parcial</small></div></div></div>
+      <div class="card clicavel" onclick="ir('conteudos')"><div class="linha"><div class="flex"><div class="titulo">Redes de Computadores</div><div class="sub">60 h</div><div style="margin-top:8px"><span class="tag info">Em andamento</span></div></div><div class="nota">51,0<small>parcial</small></div></div></div>
+      <div class="card"><div class="linha"><div class="flex"><div class="titulo">Desenvolvimento Web</div><div class="sub">80 h</div><div style="margin-top:8px"><span class="tag neutra">Ainda nao cursada</span></div></div><div class="nota" style="color:var(--muted)">—</div></div></div>
+      <p class="sub" style="text-align:center;margin-top:8px">Atualizado em 13/12/2026 às 09:12</p>
+    </div>
+  </section>
+
+  <!-- CONTEÚDOS -->
+  <section class="pagina" id="conteudos">
+    <div class="appbar"><button class="icon-btn voltar" onclick="ir('boletim')" aria-label="Voltar"><svg><use href="#i-voltar"/></svg></button><h1>Banco de Dados</h1></div>
+    <div class="conteudo">
+      <div class="card"><div class="linha"><div class="icone-circ" style="background:var(--sg-primary-bg);color:var(--sg-primary)"><svg><use href="#i-livro"/></svg></div><div class="flex"><div class="titulo">Prof. Carlos Mendes</div><div class="sub">12 de 20 aulas registradas</div></div></div><div class="barra"><i style="width:60%"></i></div></div>
+      <div class="secao">Aulas</div>
+      <div class="card"><div class="linha"><div class="flex"><div class="titulo">Normalização (1FN a 3FN)</div><div class="sub">10/12/2026 · 2 aulas</div></div><span class="tag ok">Presente</span></div></div>
+      <div class="card"><div class="linha"><div class="flex"><div class="titulo">Junções: INNER e LEFT JOIN</div><div class="sub">03/12/2026 · 2 aulas</div></div><span class="tag erro">Falta</span></div></div>
+      <div class="card"><div class="linha"><div class="flex"><div class="titulo">Consultas com agregação</div><div class="sub">26/11/2026 · 2 aulas</div></div><span class="tag ok">Presente</span></div></div>
+      <div class="card"><div class="linha"><div class="flex"><div class="titulo">Modelo entidade-relacionamento</div><div class="sub">19/11/2026 · 2 aulas</div></div><span class="tag ok">Presente</span></div></div>
+    </div>
+  </section>
+
+  <!-- FREQUÊNCIA -->
+  <section class="pagina aba" id="frequencia" data-aba="frequencia">
+    <div class="appbar"><h1>Frequência</h1>
+      <button class="icon-btn" onclick="ir('carteirinha')"><svg><use href="#i-cracha"/></svg></button>
+      <button class="icon-btn" onclick="ir('notificacoes')"><svg><use href="#i-sino"/></svg><span class="badge-n">3</span></button>
+      <button class="icon-btn" onclick="ir('conta')"><svg><use href="#i-pessoa"/></svg></button>
+    </div>
+    <div class="conteudo">
+      <div class="card" style="display:flex;align-items:center;gap:18px">
+        <svg width="96" height="96" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" fill="none" stroke="#eef1f4" stroke-width="3.2"/><circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--sg-primary)" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="91 100" transform="rotate(-90 18 18)"/><text x="18" y="20.5" text-anchor="middle" font-size="8" font-weight="700" fill="var(--heading)">91%</text></svg>
+        <div><div class="titulo">Frequência geral</div><div class="sub">Mínimo para aprovação: 75%</div><div style="margin-top:8px"><span class="tag ok">Dentro do mínimo</span></div></div>
+      </div>
+      <div class="secao">Por disciplina</div>
+      <div class="card"><div class="linha"><div class="flex"><div class="titulo">Lógica de Programação</div><div class="sub">40 aulas · 2 faltas</div></div><b style="color:var(--heading)">95%</b></div><div class="barra ok"><i style="width:95%"></i><span class="min" style="left:75%"></span></div></div>
+      <div class="card"><div class="linha"><div class="flex"><div class="titulo">Banco de Dados</div><div class="sub">24 aulas · 2 faltas</div></div><b style="color:var(--heading)">92%</b></div><div class="barra ok"><i style="width:92%"></i><span class="min" style="left:75%"></span></div></div>
+      <div class="card"><div class="linha"><div class="flex"><div class="titulo">Redes de Computadores</div><div class="sub">20 aulas · 5 faltas</div></div><b style="color:#9a7406">75%</b></div><div class="barra aviso"><i style="width:75%"></i><span class="min" style="left:75%"></span></div></div>
+      <div class="card"><div class="linha"><div class="flex"><div class="titulo">Fundamentos de Hardware</div><div class="sub">30 aulas · 9 faltas</div></div><b style="color:var(--sg-danger)">70%</b></div><div class="barra erro"><i style="width:70%"></i><span class="min" style="left:75%"></span></div></div>
+      <div class="card"><div class="linha"><div class="flex"><div class="titulo">Inglês Instrumental</div><div class="sub">Dispensado</div></div><span class="tag neutra">—</span></div></div>
+    </div>
+  </section>
+
+  <!-- HORÁRIO -->
+  <section class="pagina aba" id="horario" data-aba="horario">
+    <div class="appbar"><h1>Horário</h1>
+      <button class="icon-btn" onclick="ir('carteirinha')"><svg><use href="#i-cracha"/></svg></button>
+      <button class="icon-btn" onclick="ir('notificacoes')"><svg><use href="#i-sino"/></svg><span class="badge-n">3</span></button>
+      <button class="icon-btn" onclick="ir('conta')"><svg><use href="#i-pessoa"/></svg></button>
+    </div>
+    <div class="conteudo">
+      <div class="offline"><svg width="18" height="18"><use href="#i-nuvem"/></svg>Sem conexão · mostrando dados salvos</div>
+      <div class="dias" id="dias">
+        <button><b>Seg</b>14</button><button class="ativo"><b>Ter</b>15</button><button><b>Qua</b>16</button><button><b>Qui</b>17</button><button><b>Sex</b>18</button>
+      </div>
+      <div class="aula"><div class="hora">19:00<span>19:50</span></div><div class="card"><div class="titulo">Banco de Dados</div><div class="sub">Prof. Carlos Mendes · Lab. 2</div></div></div>
+      <div class="aula"><div class="hora">19:50<span>20:40</span></div><div class="card"><div class="titulo">Banco de Dados</div><div class="sub">Prof. Carlos Mendes · Lab. 2</div></div></div>
+      <div class="aula"><div class="hora">20:40<span>20:55</span></div><div class="card intervalo">Intervalo</div></div>
+      <div class="aula"><div class="hora">20:55<span>21:45</span></div><div class="card" style="border-left-color:var(--sg-teal,#20c997)"><div class="titulo">Redes de Computadores</div><div class="sub">Prof.ª Ana Ribeiro · Sala 104</div></div></div>
+      <div class="aula"><div class="hora">21:45<span>22:35</span></div><div class="card" style="border-left-color:#20c997"><div class="titulo">Redes de Computadores</div><div class="sub">Prof.ª Ana Ribeiro · Sala 104</div></div></div>
+    </div>
+  </section>
+
+  <!-- SOLICITAÇÕES -->
+  <section class="pagina aba" id="solicitacoes" data-aba="solicitacoes">
+    <div class="appbar"><h1>Solicitações</h1>
+      <button class="icon-btn" onclick="ir('carteirinha')"><svg><use href="#i-cracha"/></svg></button>
+      <button class="icon-btn" onclick="ir('notificacoes')"><svg><use href="#i-sino"/></svg><span class="badge-n">3</span></button>
+      <button class="icon-btn" onclick="ir('conta')"><svg><use href="#i-pessoa"/></svg></button>
+    </div>
+    <div class="conteudo">
+      <div class="card clicavel" onclick="ir('solicitacao')"><div class="linha"><div class="icone-circ" style="background:var(--sg-primary-bg);color:var(--sg-primary)"><svg><use href="#i-doc"/></svg></div><div class="flex"><div class="titulo">Declaração de matrícula</div><div class="sub">Protocolo 2026-00418 · 10/12</div></div><span class="tag info">Em análise</span></div></div>
+      <div class="card clicavel" onclick="ir('solicitacao')"><div class="linha"><div class="icone-circ" style="background:var(--sg-success-bg);color:var(--sg-success)"><svg><use href="#i-doc"/></svg></div><div class="flex"><div class="titulo">Histórico escolar</div><div class="sub">Protocolo 2026-00377 · 28/11</div></div><span class="tag ok">Concluída</span></div></div>
+      <div class="card clicavel" onclick="ir('solicitacao')"><div class="linha"><div class="icone-circ" style="background:var(--sg-warning-bg);color:#9a7406"><svg><use href="#i-doc"/></svg></div><div class="flex"><div class="titulo">Justificativa de falta</div><div class="sub">Protocolo 2026-00351 · 21/11</div></div><span class="tag aviso">Aguardando você</span></div></div>
+      <div class="card clicavel" onclick="ir('solicitacao')"><div class="linha"><div class="icone-circ" style="background:#eef1f4;color:var(--muted)"><svg><use href="#i-doc"/></svg></div><div class="flex"><div class="titulo">Segunda via da carteirinha</div><div class="sub">Protocolo 2026-00290 · 02/11</div></div><span class="tag neutra">Cancelada</span></div></div>
+    </div>
+    <button class="fab" onclick="ir('nova-solicitacao')"><svg><use href="#i-mais"/></svg>Nova</button>
+  </section>
+
+  <!-- DETALHE SOLICITAÇÃO -->
+  <section class="pagina" id="solicitacao">
+    <div class="appbar"><button class="icon-btn voltar" onclick="ir('solicitacoes')"><svg><use href="#i-voltar"/></svg></button><h1>2026-00418</h1></div>
+    <div class="conteudo">
+      <div class="card">
+        <div class="linha"><div class="flex"><div class="titulo">Declaração de matrícula</div><div class="sub">Aberta em 10/12/2026 · previsão 17/12</div></div><span class="tag info">Em análise</span></div>
+        <p style="font-size:14px;margin-top:12px;line-height:1.5;color:var(--heading)">Preciso da declaração para apresentar no estágio.</p>
+        <p class="sub" style="margin-top:6px">Finalidade: Estágio</p>
+      </div>
+      <div class="secao">Andamento</div>
+      <div class="card"><div class="timeline">
+        <div class="feito">Solicitação aberta<small>10/12 · 18:04</small></div>
+        <div class="feito">Recebida pela secretaria<small>11/12 · 08:30</small></div>
+        <div>Documento disponível<small>previsto para 17/12</small></div>
+      </div></div>
+      <div class="secao">Mensagens</div>
+      <div class="msg sec">Olá! Sua declaração deve sair até sexta.<small>Secretaria · 11/12 08:31</small></div>
+      <div class="msg eu">Obrigado! Pode ser em PDF?<small>Você · 11/12 09:02</small></div>
+      <div class="msg sec">Sim, ficará disponível para baixar aqui no app.<small>Secretaria · 11/12 09:15</small></div>
+      <div style="display:flex;gap:8px;margin-top:8px"><input style="flex:1;height:44px;border-radius:22px;border:1px solid var(--border);padding:0 16px" placeholder="Escreva uma mensagem"><button class="icon-btn" style="background:var(--sg-primary);color:#fff"><svg><use href="#i-seta"/></svg></button></div>
+      <button class="btn perigo" style="margin-top:16px">Cancelar solicitação</button>
+    </div>
+  </section>
+
+  <!-- NOVA SOLICITAÇÃO -->
+  <section class="pagina" id="nova-solicitacao">
+    <div class="appbar"><button class="icon-btn voltar" onclick="ir('solicitacoes')"><svg><use href="#i-voltar"/></svg></button><h1>Nova solicitação</h1></div>
+    <div class="conteudo">
+      <div class="campo"><label>Tipo de documento</label><select><option>Declaração de matrícula</option><option>Histórico escolar</option><option>Justificativa de falta</option><option>Segunda via da carteirinha</option></select></div>
+      <div class="campo"><label>Turma</label><select><option>Técnico em Informática · INF-2026A</option></select></div>
+      <div class="campo"><label>Finalidade</label><input placeholder="Ex.: estágio, banco, transporte"></div>
+      <div class="campo"><label>Descrição</label><textarea placeholder="Conte o que você precisa"></textarea></div>
+      <div class="campo"><label>Anexo <span style="font-weight:400;color:var(--muted)">(opcional)</span></label>
+        <button style="width:100%;height:56px;border:1.5px dashed var(--border);border-radius:var(--radius);color:var(--sg-primary);display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600"><svg width="20" height="20"><use href="#i-clipe"/></svg>Escolher arquivo</button>
+        <p class="sub">PDF ou imagem, até 5 MB. Prazo padrão: 5 dias úteis.</p>
+      </div>
+      <button class="btn" onclick="ir('solicitacoes')">Enviar solicitação</button>
+    </div>
+  </section>
+
+  <!-- CARTEIRINHA -->
+  <section class="pagina" id="carteirinha">
+    <div class="appbar"><button class="icon-btn voltar" onclick="voltarAba()"><svg><use href="#i-voltar"/></svg></button><h1>Carteirinha</h1></div>
+    <div class="conteudo">
+      <div class="carteira">
+        <div class="topo"><div class="logo" style="position:relative;z-index:1"><div class="logo-badge" style="width:30px;height:30px"><svg style="width:18px;height:18px"><use href="#i-cap"/></svg></div><span class="logo-word" style="font-size:17px">SEGEPES</span></div><div style="font-size:12px;margin-top:6px;opacity:.9;position:relative;z-index:1">CEET Exemplo · Carteira de estudante 2026</div></div>
+        <div class="corpo">
+          <div class="foto">MS</div>
+          <dl><dt>Nome</dt><dd>Maria Souza da Silva</dd><dt>Curso</dt><dd>Técnico em Informática</dd><dt>Matrícula</dt><dd>2026.0001234</dd><dt>Validade</dt><dd>31/12/2026</dd></dl>
+        </div>
+        <div style="padding:0 18px 20px;text-align:center"><div class="qr" id="qr"></div><p class="sub" style="margin-top:8px">Apresente na portaria para validar</p></div>
+      </div>
+      <button class="btn contorno" style="margin-top:16px">Aumentar o brilho da tela</button>
+    </div>
+  </section>
+
+  <!-- NOTIFICAÇÕES -->
+  <section class="pagina" id="notificacoes">
+    <div class="appbar"><button class="icon-btn voltar" onclick="voltarAba()"><svg><use href="#i-voltar"/></svg></button><h1>Notificações</h1><button style="color:var(--sg-primary);font-weight:600;font-size:14px;padding:8px">Ler todas</button></div>
+    <div class="conteudo"><div class="card" style="padding:0 16px 0 24px">
+      <div class="lista-item nao-lida"><div class="icone-circ" style="background:var(--sg-primary-bg);color:var(--sg-primary)"><svg><use href="#i-boletim"/></svg></div><div class="flex"><div class="titulo">Nova nota lançada</div><div class="sub">Banco de Dados · Avaliação 2</div></div><span class="sub">2 h</span></div>
+      <div class="lista-item nao-lida"><div class="icone-circ" style="background:var(--sg-warning-bg);color:#9a7406"><svg><use href="#i-freq"/></svg></div><div class="flex"><div class="titulo">Atenção à frequência</div><div class="sub">Fundamentos de Hardware abaixo de 75%</div></div><span class="sub">ontem</span></div>
+      <div class="lista-item nao-lida"><div class="icone-circ" style="background:var(--sg-success-bg);color:var(--sg-success)"><svg><use href="#i-doc"/></svg></div><div class="flex"><div class="titulo">Solicitação concluída</div><div class="sub">Histórico escolar disponível</div></div><span class="sub">28/11</span></div>
+      <div class="lista-item"><div class="icone-circ" style="background:#eef1f4;color:var(--muted)"><svg><use href="#i-relogio"/></svg></div><div class="flex"><div class="titulo">Horário alterado</div><div class="sub">Redes passa para a sala 104</div></div><span class="sub">20/11</span></div>
+    </div></div>
+  </section>
+
+  <!-- CONTA -->
+  <section class="pagina" id="conta">
+    <div class="appbar"><button class="icon-btn voltar" onclick="voltarAba()"><svg><use href="#i-voltar"/></svg></button><h1>Conta</h1></div>
+    <div class="conteudo">
+      <div class="card"><div class="linha"><div class="avatar">MS</div><div class="flex"><div class="titulo">Maria Souza da Silva</div><div class="sub" id="conta-sub">Aluna · CEET Centro</div></div></div></div>
+      <div class="secao">Perfil e instituição</div>
+      <div class="card" style="padding:0 16px" id="contextos">
+        <div class="lista-item" data-perfil="professor" onclick="trocarPerfil('professor')" style="cursor:pointer"><div class="icone-circ" style="background:var(--sg-primary-bg);color:var(--sg-primary)"><svg><use href="#i-livro"/></svg></div><div class="flex"><div class="titulo">Professor</div><div class="sub">CEET Exemplo</div></div><span class="tag info">Atual</span><svg width="20" height="20" style="color:var(--muted)"><use href="#i-seta"/></svg></div>
+        <div class="lista-item" data-perfil="aluno" onclick="trocarPerfil('aluno')" style="cursor:pointer"><div class="icone-circ" style="background:var(--sg-primary-bg);color:var(--sg-primary)"><svg><use href="#i-cap"/></svg></div><div class="flex"><div class="titulo">Aluno</div><div class="sub">CEET Centro</div></div><span class="tag info">Atual</span><svg width="20" height="20" style="color:var(--muted)"><use href="#i-seta"/></svg></div>
+      </div>
+      <div class="secao">Segurança</div>
+      <div class="card" style="padding:0 16px">
+        <div class="lista-item" onclick="ir('trocar-senha')" style="cursor:pointer"><div class="icone-circ" style="background:var(--sg-primary-bg);color:var(--sg-primary)"><svg><use href="#i-cadeado"/></svg></div><div class="flex"><div class="titulo">Trocar senha</div></div><svg width="20" height="20" style="color:var(--muted)"><use href="#i-seta"/></svg></div>
+        <div class="lista-item"><div class="icone-circ" style="background:var(--sg-primary-bg);color:var(--sg-primary)"><svg><use href="#i-cel"/></svg></div><div class="flex"><div class="titulo">Aparelhos conectados</div><div class="sub">2 aparelhos · este iPhone</div></div><svg width="20" height="20" style="color:var(--muted)"><use href="#i-seta"/></svg></div>
+      </div>
+      <button class="btn perigo" style="margin-top:8px" onclick="ir('login')"><svg width="20" height="20"><use href="#i-sair"/></svg>Sair</button>
+      <p class="sub" style="text-align:center;margin-top:16px">SEGEPES · versão 1.0.0</p>
+    </div>
+  </section>
+
+  <!-- ESCOLHER PERFIL (quem tem mais de um contexto) -->
+  <section class="pagina" id="escolher-perfil">
+    <div class="appbar"><h1>Como deseja entrar?</h1></div>
+    <div class="conteudo">
+      <p class="sub" style="margin:0 4px 16px;font-size:14px">Você tem acesso a mais de um perfil. Dá para trocar depois em Conta.</p>
+      <div class="card clicavel" onclick="trocarPerfil('professor')"><div class="linha"><div class="icone-circ" style="width:52px;height:52px;background:var(--sg-primary-bg);color:var(--sg-primary)"><svg style="width:26px;height:26px"><use href="#i-livro"/></svg></div><div class="flex"><div class="titulo">Professor</div><div class="sub">CEET Exemplo</div></div><svg width="20" height="20" style="color:var(--muted)"><use href="#i-seta"/></svg></div></div>
+      <div class="card clicavel" onclick="trocarPerfil('aluno')"><div class="linha"><div class="icone-circ" style="width:52px;height:52px;background:var(--sg-primary-bg);color:var(--sg-primary)"><svg style="width:26px;height:26px"><use href="#i-cap"/></svg></div><div class="flex"><div class="titulo">Aluno</div><div class="sub">CEET Centro</div></div><svg width="20" height="20" style="color:var(--muted)"><use href="#i-seta"/></svg></div></div>
+    </div>
+  </section>
+
+  <!-- PROFESSOR: HOJE -->
+  <section class="pagina aba-prof" id="prof-hoje">
+    <div class="appbar"><h1>Hoje</h1>
+      <button class="icon-btn" onclick="ir('notificacoes')" aria-label="Notificações"><svg><use href="#i-sino"/></svg><span class="badge-n">2</span></button>
+      <button class="icon-btn" onclick="ir('conta')" aria-label="Conta"><svg><use href="#i-pessoa"/></svg></button>
+    </div>
+    <div class="conteudo">
+      <div class="resumo">
+        <div class="k" style="position:relative;z-index:1">Terça-feira, 15 de dezembro</div>
+        <div class="v" style="position:relative;z-index:1;font-size:22px;margin-top:2px">Boa noite, Prof.ª Maria</div>
+        <div class="grade">
+          <div><div class="k">Aulas hoje</div><div class="v">4</div></div>
+          <div><div class="k">Chamadas</div><div class="v">1/2</div></div>
+          <div><div class="k">Notas a lançar</div><div class="v">1</div></div>
+        </div>
+      </div>
+      <div class="sync" onclick="ir('prof-envios')"><svg width="20" height="20"><use href="#i-nuvem"/></svg><div class="flex"><b>2 lançamentos aguardando envio</b><span>Serão enviados quando houver internet</span></div><svg width="18" height="18"><use href="#i-seta"/></svg></div>
+      <div class="secao">Aulas de hoje</div>
+      <div class="aula"><div class="hora">19:00<span>20:40</span></div><div class="card"><div class="linha"><div class="flex"><div class="titulo">Banco de Dados</div><div class="sub">INF-2026A · Lab. 2 · 2 aulas</div></div><span class="tag ok">Chamada feita</span></div></div></div>
+      <div class="aula"><div class="hora">20:55<span>22:35</span></div><div class="card" style="border-left-color:#20c997"><div class="linha"><div class="flex"><div class="titulo">Redes de Computadores</div><div class="sub">INF-2026A · Sala 104 · 2 aulas</div></div><span class="tag aviso">Pendente</span></div><button class="btn" style="height:40px;font-size:14px;margin-top:12px" onclick="ir('chamada')">Fazer chamada</button></div></div>
+      <div class="secao">Pendências</div>
+      <div class="card" style="padding:0 16px">
+        <div class="lista-item" onclick="ir('chamada')" style="cursor:pointer"><div class="icone-circ" style="background:var(--sg-danger-bg);color:var(--sg-danger)"><svg><use href="#i-freq"/></svg></div><div class="flex"><div class="titulo">Chamada não registrada</div><div class="sub">Lógica de Programação · INF-2026B · 11/12</div></div><svg width="18" height="18" style="color:var(--muted)"><use href="#i-seta"/></svg></div>
+        <div class="lista-item" onclick="ir('prof-avaliacao')" style="cursor:pointer"><div class="icone-circ" style="background:var(--sg-warning-bg);color:#9a7406"><svg><use href="#i-boletim"/></svg></div><div class="flex"><div class="titulo">Notas a lançar</div><div class="sub">Prova 2 · Redes · INF-2026A</div></div><svg width="18" height="18" style="color:var(--muted)"><use href="#i-seta"/></svg></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PROFESSOR: TURMAS -->
+  <section class="pagina aba-prof" id="prof-turmas">
+    <div class="appbar"><h1>Turmas</h1>
+      <button class="icon-btn" onclick="ir('notificacoes')"><svg><use href="#i-sino"/></svg><span class="badge-n">2</span></button>
+      <button class="icon-btn" onclick="ir('conta')"><svg><use href="#i-pessoa"/></svg></button>
+    </div>
+    <div class="conteudo">
+      <div class="campo" style="margin-bottom:12px"><input placeholder="Buscar turma ou disciplina" style="height:44px"></div>
+      <div class="secao" style="margin-top:4px">Em andamento</div>
+      <div class="card clicavel" onclick="ir('prof-turma')"><div class="linha"><div class="icone-circ" style="background:var(--sg-primary-bg);color:var(--sg-primary)"><svg><use href="#i-livro"/></svg></div><div class="flex"><div class="titulo">Banco de Dados</div><div class="sub">INF-2026A · Técnico em Informática · 32 alunos</div></div></div><div class="linha" style="margin-top:12px"><div class="flex"><div class="barra" style="margin:0"><i style="width:60%"></i></div></div><span class="sub" style="margin:0">12/20 aulas</span></div></div>
+      <div class="card clicavel" onclick="ir('prof-turma')"><div class="linha"><div class="icone-circ" style="background:rgba(32,201,151,.12);color:#1aa179"><svg><use href="#i-livro"/></svg></div><div class="flex"><div class="titulo">Redes de Computadores</div><div class="sub">INF-2026A · Técnico em Informática · 32 alunos</div></div></div><div class="linha" style="margin-top:12px"><div class="flex"><div class="barra" style="margin:0"><i style="width:45%;background:#20c997"></i></div></div><span class="sub" style="margin:0">9/20 aulas</span></div></div>
+      <div class="card clicavel" onclick="ir('prof-turma')"><div class="linha"><div class="icone-circ" style="background:rgba(111,66,193,.12);color:#6f42c1"><svg><use href="#i-livro"/></svg></div><div class="flex"><div class="titulo">Lógica de Programação</div><div class="sub">INF-2026B · Técnico em Informática · 28 alunos</div></div></div><div class="linha" style="margin-top:12px"><div class="flex"><div class="barra" style="margin:0"><i style="width:80%;background:#6f42c1"></i></div></div><span class="sub" style="margin:0">32/40 aulas</span></div></div>
+      <div class="secao">Encerradas</div>
+      <div class="card"><div class="linha"><div class="icone-circ" style="background:var(--neutro-bg,#eef1f4);color:var(--muted)"><svg><use href="#i-livro"/></svg></div><div class="flex"><div class="titulo">Fundamentos de Hardware</div><div class="sub">INF-2026A · módulo fechado</div></div><span class="tag neutra">Concluido</span></div></div>
+    </div>
+  </section>
+
+  <!-- PROFESSOR: TURMA (diário) -->
+  <section class="pagina" id="prof-turma">
+    <div class="appbar"><button class="icon-btn voltar" onclick="voltarAba()"><svg><use href="#i-voltar"/></svg></button><h1>Banco de Dados</h1></div>
+    <div class="conteudo">
+      <p class="sub" style="margin:-4px 4px 12px">INF-2026A · Técnico em Informática · Ter 19:00</p>
+      <div class="segmentado" id="seg-turma"><button class="ativo" data-p="aulas">Aulas</button><button data-p="alunos">Alunos</button><button data-p="avaliacoes">Avaliações</button></div>
+      <div data-painel="aulas">
+        <div class="card clicavel" onclick="ir('chamada')"><div class="linha"><div class="flex"><div class="titulo">Normalização (1FN a 3FN)</div><div class="sub">15/12 · 2 aulas · 31 presentes, 1 falta</div></div><span class="tag aviso">Não enviada</span></div></div>
+        <div class="card clicavel" onclick="ir('chamada')"><div class="linha"><div class="flex"><div class="titulo">Junções: INNER e LEFT JOIN</div><div class="sub">08/12 · 2 aulas · 29 presentes, 3 faltas</div></div><span class="tag ok">Enviada</span></div></div>
+        <div class="card clicavel" onclick="ir('chamada')"><div class="linha"><div class="flex"><div class="titulo">Consultas com agregação</div><div class="sub">01/12 · 2 aulas · 30 presentes, 2 faltas</div></div><span class="tag ok">Enviada</span></div></div>
+        <div class="card clicavel" onclick="ir('chamada')"><div class="linha"><div class="flex"><div class="titulo">Modelo entidade-relacionamento</div><div class="sub">24/11 · 2 aulas · 32 presentes</div></div><span class="tag ok">Enviada</span></div></div>
+      </div>
+      <div data-painel="alunos" hidden>
+        <div class="card" style="padding:0 16px" id="turma-alunos"></div>
+      </div>
+      <div data-painel="avaliacoes" hidden>
+        <div class="card clicavel" onclick="ir('prof-avaliacao')"><div class="linha"><div class="flex"><div class="titulo">Prova 2</div><div class="sub">1ª Etapa · vale 30 · 10/12</div></div><span class="tag aviso">A lançar</span></div></div>
+        <div class="card"><div class="linha"><div class="flex"><div class="titulo">Trabalho em grupo</div><div class="sub">1ª Etapa · vale 20 · 26/11</div></div><span class="tag ok">Lançada</span></div></div>
+        <div class="card"><div class="linha"><div class="flex"><div class="titulo">Prova 1</div><div class="sub">1ª Etapa · vale 30 · 12/11</div></div><span class="tag ok">Lançada</span></div></div>
+      </div>
+    </div>
+    <button class="fab" style="bottom:28px" onclick="ir('chamada')"><svg><use href="#i-mais"/></svg>Registrar aula</button>
+  </section>
+
+  <!-- PROFESSOR: CHAMADA -->
+  <section class="pagina" id="chamada">
+    <div class="appbar"><button class="icon-btn voltar" onclick="voltar()"><svg><use href="#i-voltar"/></svg></button><h1>Chamada</h1></div>
+    <div class="conteudo">
+      <div class="chip-turma"><div class="icone-circ" style="background:rgba(32,201,151,.12);color:#1aa179"><svg><use href="#i-livro"/></svg></div><div class="t"><b>Redes de Computadores · INF-2026A</b><span>Ter, 15/12 · 20:55 · 2 aulas</span></div><svg width="20" height="20" style="color:var(--muted)"><use href="#i-baixo"/></svg></div>
+      <div class="campo"><label>Conteúdo da aula</label><textarea style="height:72px" placeholder="Ex.: Endereçamento IPv4 e sub-redes"></textarea></div>
+      <div class="linha" style="margin:4px 4px 8px"><div class="flex sub" id="contagem"></div><button style="color:var(--sg-primary);font-weight:600;font-size:14px" onclick="todosPresentes()">Todos presentes</button></div>
+      <div class="card" style="padding:0 16px" id="alunos"></div>
+      <button class="btn" onclick="salvarChamada()">Salvar chamada</button>
+      <p class="sub" style="text-align:center;margin-top:8px">Fica salva no aparelho e é enviada quando houver internet.</p>
+    </div>
+  </section>
+
+  <!-- PROFESSOR: NOTAS -->
+  <section class="pagina aba-prof" id="prof-notas">
+    <div class="appbar"><h1>Notas</h1>
+      <button class="icon-btn" onclick="ir('notificacoes')"><svg><use href="#i-sino"/></svg><span class="badge-n">2</span></button>
+      <button class="icon-btn" onclick="ir('conta')"><svg><use href="#i-pessoa"/></svg></button>
+    </div>
+    <div class="conteudo">
+      <div class="secao" style="margin-top:4px">A lançar</div>
+      <div class="card clicavel" onclick="ir('prof-avaliacao')"><div class="linha"><div class="icone-circ" style="background:var(--sg-warning-bg);color:#9a7406"><svg><use href="#i-boletim"/></svg></div><div class="flex"><div class="titulo">Prova 2</div><div class="sub">Redes · INF-2026A · vale 30</div></div><span class="tag aviso">0/32</span></div></div>
+      <div class="card clicavel" onclick="ir('prof-avaliacao')"><div class="linha"><div class="icone-circ" style="background:var(--sg-primary-bg);color:var(--sg-primary)"><svg><use href="#i-boletim"/></svg></div><div class="flex"><div class="titulo">Prova 2</div><div class="sub">Banco de Dados · INF-2026A · vale 30</div></div><span class="tag info">18/32</span></div></div>
+      <div class="secao">Lançadas</div>
+      <div class="card"><div class="linha"><div class="icone-circ" style="background:var(--sg-success-bg);color:var(--sg-success)"><svg><use href="#i-boletim"/></svg></div><div class="flex"><div class="titulo">Trabalho em grupo</div><div class="sub">Banco de Dados · INF-2026A · vale 20</div></div><span class="tag ok">Enviada</span></div></div>
+      <div class="card"><div class="linha"><div class="icone-circ" style="background:var(--sg-success-bg);color:var(--sg-success)"><svg><use href="#i-boletim"/></svg></div><div class="flex"><div class="titulo">Prova 1</div><div class="sub">Lógica de Programação · INF-2026B · vale 30</div></div><span class="tag ok">Enviada</span></div></div>
+    </div>
+  </section>
+
+  <!-- PROFESSOR: LANÇAR NOTAS -->
+  <section class="pagina" id="prof-avaliacao">
+    <div class="appbar"><button class="icon-btn voltar" onclick="voltar()"><svg><use href="#i-voltar"/></svg></button><h1>Prova 2</h1></div>
+    <div class="conteudo">
+      <div class="card"><div class="linha"><div class="flex"><div class="titulo">Redes de Computadores · INF-2026A</div><div class="sub">1ª Etapa · aplicada em 10/12 · nota de 0 a 30</div></div></div></div>
+      <div class="linha" style="margin:4px 4px 8px"><div class="flex sub" id="contagem-notas"></div></div>
+      <div class="card" style="padding:0 16px" id="notas"></div>
+      <button class="btn" onclick="ir('prof-envios')">Salvar notas</button>
+      <p class="sub" style="text-align:center;margin-top:8px">Os alunos são avisados quando as notas chegam ao servidor.</p>
+    </div>
+  </section>
+
+  <!-- PROFESSOR: ENVIOS (fila offline) -->
+  <section class="pagina aba-prof" id="prof-envios">
+    <div class="appbar"><h1>Envios</h1>
+      <button class="icon-btn" onclick="ir('notificacoes')"><svg><use href="#i-sino"/></svg><span class="badge-n">2</span></button>
+      <button class="icon-btn" onclick="ir('conta')"><svg><use href="#i-pessoa"/></svg></button>
+    </div>
+    <div class="conteudo">
+      <div class="offline"><svg width="18" height="18"><use href="#i-nuvem"/></svg>Sem conexão · última sincronização às 18:47</div>
+      <button class="btn" style="margin-bottom:4px">Enviar agora</button>
+      <div class="secao">Aguardando envio</div>
+      <div class="card"><div class="linha"><div class="icone-circ" style="background:var(--sg-warning-bg);color:#9a7406"><svg><use href="#i-freq"/></svg></div><div class="flex"><div class="titulo">Chamada · Banco de Dados</div><div class="sub">INF-2026A · 15/12 · salva às 19:52</div></div><span class="tag aviso">Na fila</span></div></div>
+      <div class="card"><div class="linha"><div class="icone-circ" style="background:var(--sg-warning-bg);color:#9a7406"><svg><use href="#i-boletim"/></svg></div><div class="flex"><div class="titulo">Notas · Prova 2 (18 de 32)</div><div class="sub">Banco de Dados · INF-2026A · salvas às 18:30</div></div><span class="tag aviso">Na fila</span></div></div>
+      <div class="secao">Precisa de atenção</div>
+      <div class="card" style="border:1px solid var(--sg-danger-bg)"><div class="linha"><div class="icone-circ" style="background:var(--sg-danger-bg);color:var(--sg-danger)"><svg><use href="#i-freq"/></svg></div><div class="flex"><div class="titulo">Chamada · Lógica de Programação</div><div class="sub">INF-2026B · 04/12</div></div></div>
+        <p style="font-size:13px;margin-top:10px;color:var(--heading);line-height:1.45">Esta aula já foi registrada no site por outra pessoa. Escolha qual versão vale.</p>
+        <div style="display:flex;gap:8px;margin-top:10px"><button class="btn contorno" style="height:40px;font-size:14px">Ver diferenças</button><button class="btn" style="height:40px;font-size:14px">Manter a do site</button></div>
+      </div>
+      <div class="secao">Enviados hoje</div>
+      <div class="card"><div class="linha"><div class="icone-circ" style="background:var(--sg-success-bg);color:var(--sg-success)"><svg><use href="#i-freq"/></svg></div><div class="flex"><div class="titulo">Chamada · Lógica de Programação</div><div class="sub">INF-2026B · 14/12 · enviada às 08:02</div></div><span class="tag ok">Enviada</span></div></div>
+    </div>
+  </section>
+
+  <!-- Navegação inferior do professor -->
+  <nav class="nav" id="nav-prof">
+    <button data-ir="prof-hoje"><span class="pill"><svg><use href="#i-relogio"/></svg></span>Hoje</button>
+    <button data-ir="prof-turmas"><span class="pill"><svg><use href="#i-livro"/></svg></span>Turmas</button>
+    <button data-ir="prof-notas"><span class="pill"><svg><use href="#i-boletim"/></svg></span>Notas</button>
+    <button data-ir="prof-envios"><span class="pill" style="position:relative"><svg><use href="#i-nuvem"/></svg><span class="badge-n" style="top:-2px;right:8px">2</span></span>Envios</button>
+  </nav>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- Navegação inferior do aluno -->
+  <nav class="nav" id="nav">
+    <button data-ir="boletim"><span class="pill"><svg><use href="#i-boletim"/></svg></span>Boletim</button>
+    <button data-ir="frequencia"><span class="pill"><svg><use href="#i-freq"/></svg></span>Frequência</button>
+    <button data-ir="horario"><span class="pill"><svg><use href="#i-relogio"/></svg></span>Horário</button>
+    <button data-ir="solicitacoes"><span class="pill"><svg><use href="#i-doc"/></svg></span>Solicitações</button>
+  </nav>
+</div>
+</div>
+
+<script>
+const abas=['boletim','frequencia','horario','solicitacoes'];
+const abasProf=['prof-hoje','prof-turmas','prof-notas','prof-envios'];
+let ultimaAba='boletim', perfil='aluno', timerSplash;
+let atual=location.hash.slice(1)||'splash';const pilha=[];
+function ir(id){if(id!==atual)pilha.push(atual);atual=id;try{history.replaceState(null,'','#'+id)}catch(e){}mostrar()}
+function voltar(){atual=pilha.pop()||ultimaAba;try{history.replaceState(null,'','#'+atual)}catch(e){}mostrar()}
+function voltarAba(){ir(ultimaAba)}
+function trocarPerfil(p){perfil=p;ir(p==='professor'?'prof-hoje':'boletim')}
+function mostrar(){
+  const id=atual;
+  const alvo=document.getElementById(id)?id:'splash';
+  document.querySelectorAll('.pagina').forEach(p=>p.classList.toggle('ativa',p.id===alvo));
+  if(abasProf.includes(alvo)||alvo.startsWith('prof-')||alvo==='chamada')perfil='professor';
+  if(abas.includes(alvo)||['conteudos','solicitacao','nova-solicitacao','carteirinha'].includes(alvo))perfil='aluno';
+  if(abas.includes(alvo)||abasProf.includes(alvo))ultimaAba=alvo;
+  document.getElementById('nav').style.display=abas.includes(alvo)?'flex':'none';
+  document.getElementById('nav-prof').style.display=abasProf.includes(alvo)?'flex':'none';
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('ativo',b.dataset.ir===alvo));
+  document.getElementById('status').classList.toggle('claro',alvo==='login'||alvo==='splash');
+  document.querySelectorAll('#contextos [data-perfil]').forEach(l=>l.querySelector('.tag').style.display=l.dataset.perfil===perfil?'':'none');
+  document.getElementById('conta-sub').textContent=perfil==='professor'?'Professora · CEET Exemplo':'Aluna · CEET Centro';
+  clearTimeout(timerSplash);
+  if(alvo==='splash'){const s=document.getElementById('splash');s.classList.remove('anim');void s.offsetWidth;s.classList.add('anim');timerSplash=setTimeout(()=>ir('login'),2600)}
+  document.querySelectorAll('#indice a').forEach(a=>a.classList.toggle('ativo',a.getAttribute('href')==='#'+alvo));
+  const c=document.querySelector('.pagina.ativa .conteudo');if(c)c.scrollTop=0;
+}
+document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>ir(b.dataset.ir));
+document.querySelectorAll('#seg-turma button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#seg-turma button').forEach(x=>x.classList.toggle('ativo',x===b));
+  document.querySelectorAll('#prof-turma [data-painel]').forEach(p=>p.hidden=p.dataset.painel!==b.dataset.p)});
+document.querySelectorAll('#dias button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#dias button').forEach(x=>x.classList.remove('ativo'));b.classList.add('ativo')});
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&h!==atual){atual=h;mostrar()}});
+document.querySelectorAll('#indice a').forEach(a=>a.onclick=e=>{e.preventDefault();ir(a.getAttribute('href').slice(1))});
+
+// QR ilustrativo (não é um código válido)
+(function(){const q=document.getElementById('qr');let s=7;const r=()=>(s=(s*9301+49297)%233280)/233280;
+for(let y=0;y<21;y++)for(let x=0;x<21;x++){const f=(a,b)=>x>=a&&x<a+7&&y>=b&&y<b+7;let p;
+const fin=f(0,0)?[0,0]:f(14,0)?[14,0]:f(0,14)?[0,14]:null;
+if(fin){const dx=x-fin[0],dy=y-fin[1];p=dx===0||dx===6||dy===0||dy===6||(dx>1&&dx<5&&dy>1&&dy<5)}else p=r()>.5;
+const i=document.createElement('i');if(p)i.className='p';q.appendChild(i)}})();
+
+// Chamada (professor)
+const alunos=['Ana Beatriz Lima','Bruno Costa','Carla Dias','Diego Ferreira','Eduarda Gomes','Felipe Araújo','Gabriela Nunes'];
+const estado=alunos.map((_,i)=>i!==3);
+function desenharChamada(){
+  document.getElementById('alunos').innerHTML=alunos.map((n,i)=>`<div class="lista-item"><div class="avatar" style="width:36px;height:36px;font-size:13px">${n.split(' ').map(p=>p[0]).slice(0,2).join('')}</div><div class="flex titulo" style="font-size:14px">${n}</div><div class="presenca"><button class="p ${estado[i]?'on':''}" onclick="marcar(${i},true)">P</button><button class="f ${!estado[i]?'on':''}" onclick="marcar(${i},false)">F</button></div></div>`).join('');
+  const p=estado.filter(Boolean).length,f=estado.length-p;
+  document.getElementById('contagem').textContent=`${p} presente${p!==1?'s':''} · ${f} falta${f!==1?'s':''}`;
+}
+function marcar(i,v){estado[i]=v;desenharChamada()}
+function todosPresentes(){estado.fill(true);desenharChamada()}
+function salvarChamada(){toast('Chamada salva no aparelho');setTimeout(()=>ir('prof-envios'),900)}
+desenharChamada();
+const iniciais=n=>n.split(' ').map(p=>p[0]).slice(0,2).join('');
+
+// Lançar notas (0 a 30); o app só valida o intervalo, não calcula nada
+const notas=['24,5','18','','27','','',''];
+function desenharNotas(){
+  document.getElementById('notas').innerHTML=alunos.map((n,i)=>{const v=parseFloat((notas[i]||'').replace(',','.'));const erro=notas[i]&&(isNaN(v)||v<0||v>30);
+    return `<div class="lista-item"><div class="avatar" style="width:36px;height:36px;font-size:13px">${iniciais(n)}</div><div class="flex titulo" style="font-size:14px">${n}${erro?'<div class="sub" style="color:var(--sg-danger)">Use um valor de 0 a 30</div>':''}</div><input class="nota-input ${erro?'erro':''}" inputmode="decimal" placeholder="—" value="${notas[i]}" onchange="notas[${i}]=this.value;desenharNotas()"></div>`}).join('');
+  const f=notas.filter(Boolean).length;document.getElementById('contagem-notas').textContent=`${f} de ${alunos.length} notas preenchidas`;
+}
+desenharNotas();
+
+// Alunos da turma (dados vindos do servidor)
+const freq=[96,92,100,68,88,94,90];
+document.getElementById('turma-alunos').innerHTML=alunos.map((n,i)=>`<div class="lista-item"><div class="avatar" style="width:36px;height:36px;font-size:13px">${iniciais(n)}</div><div class="flex"><div class="titulo" style="font-size:14px">${n}</div><div class="sub">Frequência ${freq[i]}%</div></div>${freq[i]<75?'<span class="tag erro">Abaixo de 75%</span>':''}</div>`).join('');
+
+function toast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),1600)}
+
+// Tema claro/escuro: segue o sistema e pode ser trocado no índice
+function aplicarTema(t){document.documentElement.dataset.tema=t;document.querySelectorAll('#tema button').forEach(b=>b.classList.toggle('ativo',b.dataset.t===t))}
+document.querySelectorAll('#tema button').forEach(b=>b.onclick=()=>aplicarTema(b.dataset.t));
+aplicarTema(matchMedia('(prefers-color-scheme: dark)').matches?'escuro':'claro');
+mostrar();
+</script>
+</body>
+</html>
