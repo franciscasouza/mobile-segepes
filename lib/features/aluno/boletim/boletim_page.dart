@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/ui/componentes.dart';
 import '../../../data/models/aluno_boletim.dart';
+import '../../../data/models/aluno_turma.dart';
 import '../com_matricula.dart';
+import '../matricula_selector.dart';
 import '../conteudos/conteudos_page.dart';
 import '../loaded_async_view.dart';
 import 'boletim_providers.dart';
@@ -53,6 +55,7 @@ class _BoletimLista extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tema = Theme.of(context);
     // Cabeçalho do módulo antes da primeira disciplina de cada sequência
     // (a ordem é a do servidor; só agrupa as vizinhas).
     String? moduloAnterior;
@@ -61,6 +64,7 @@ class _BoletimLista extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(top: 4, bottom: 16),
       children: [
+        _CartaoTurma(boletim),
         _Resumo(boletim),
         for (final (indice, d) in boletim.disciplinas.indexed) ...[
           if (d.nomeModulo.trim().isNotEmpty && d.nomeModulo != moduloAnterior)
@@ -77,7 +81,76 @@ class _BoletimLista extends StatelessWidget {
             d,
           ),
         ],
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            'Gerado em ${formatarDataHora(boletim.geradoEm)}',
+            textAlign: TextAlign.center,
+            style: tema.textTheme.bodySmall?.copyWith(
+              color: tema.colorScheme.outline,
+            ),
+          ),
+        ),
       ],
+    );
+  }
+}
+
+/// Curso e turma da matrícula em uso. Com mais de uma matrícula, tocar
+/// abre a escolha (a mesma do botão do `AppBar`).
+class _CartaoTurma extends ConsumerWidget {
+  const _CartaoTurma(this.boletim);
+
+  final Boletim boletim;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tema = Theme.of(context);
+    final turmas = ref.watch(turmasProvider).value?.data ?? const [];
+    TurmaAluno? atual;
+    for (final t in turmas) {
+      if (t.alunoTurmaId == boletim.alunoTurmaId) atual = t;
+    }
+    final curso = atual?.curso.trim() ?? '';
+    final variasMatriculas = turmas.length > 1;
+    return Cartao(
+      margem: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      aoTocar: variasMatriculas ? () => abrirMatriculas(context) : null,
+      child: Row(
+        children: [
+          const IconeQuadrado(Icons.school_outlined),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (curso.isNotEmpty)
+                  Text(curso, style: tema.textTheme.titleSmall),
+                // Turma e ano em textos separados, como vieram.
+                DefaultTextStyle.merge(
+                  style: curso.isEmpty
+                      ? tema.textTheme.titleSmall
+                      : tema.textTheme.bodySmall?.copyWith(
+                          color: tema.colorScheme.outline,
+                        ),
+                  child: Wrap(
+                    children: [
+                      Text(boletim.nomeTurma),
+                      if (boletim.anoLetivo.trim().isNotEmpty) ...[
+                        const Text(' · '),
+                        Text(boletim.anoLetivo),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (variasMatriculas)
+            Icon(Icons.expand_more, color: tema.colorScheme.outline),
+        ],
+      ),
     );
   }
 }
@@ -90,17 +163,30 @@ class _Resumo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const claro = TextStyle(color: Color(0xEBFFFFFF), fontSize: 12);
     return ResumoMarca(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            boletim.nomeTurma,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          // Situação como veio do servidor, numa etiqueta translúcida.
+          DecoratedBox(
+            key: const ValueKey('situacao-final'),
+            decoration: const BoxDecoration(
+              color: Color(0x40FFFFFF),
+              borderRadius: BorderRadius.all(Radius.circular(20)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              child: Text(
+                boletim.situacaoFinal.isEmpty
+                    ? _semValor
+                    : boletim.situacaoFinal,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
           ),
-          if (boletim.anoLetivo.isNotEmpty)
-            Text(boletim.anoLetivo, style: claro),
           const SizedBox(height: 14),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -113,27 +199,19 @@ class _Resumo extends StatelessWidget {
               ),
               _Indicador(
                 chave: const ValueKey('frequencia-geral'),
-                rotulo: 'Frequência geral',
+                rotulo: 'Frequência',
                 valor: formatarPercentual(boletim.frequenciaGeral),
               ),
               _Indicador(
-                chave: const ValueKey('situacao-final'),
-                rotulo: 'Situação',
-                valor: boletim.situacaoFinal.isEmpty
-                    ? _semValor
-                    : boletim.situacaoFinal,
+                chave: const ValueKey('minimos'),
+                rotulo: 'Mínimo',
+                valor:
+                    '${formatarNumero(boletim.notaMinimaAprovacao)} · '
+                    '${formatarPercentual(boletim.frequenciaMinimaAprovacao)}',
                 menor: true,
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          Text(
-            'Mínimo para aprovação: nota '
-            '${formatarNumero(boletim.notaMinimaAprovacao)} · frequência '
-            '${formatarPercentual(boletim.frequenciaMinimaAprovacao)}',
-            style: claro,
-          ),
-          Text('Gerado em ${formatarDataHora(boletim.geradoEm)}', style: claro),
         ],
       ),
     );
@@ -152,7 +230,7 @@ class _Indicador extends StatelessWidget {
   final String rotulo;
   final String valor;
 
-  /// Texto (a situação) em vez de número: um pouco menor.
+  /// Valor composto (os mínimos): um pouco menor.
   final bool menor;
 
   @override
@@ -170,8 +248,8 @@ class _Indicador extends StatelessWidget {
           Text(
             valor,
             style: TextStyle(
-              fontSize: menor ? 16 : 24,
-              height: menor ? 1.6 : null,
+              fontSize: menor ? 15 : 24,
+              height: menor ? 1.9 : null,
               fontWeight: FontWeight.w700,
             ),
           ),

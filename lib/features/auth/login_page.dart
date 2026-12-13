@@ -6,6 +6,7 @@ import '../../core/errors/app_exception.dart';
 import '../../core/format/cpf_input_formatter.dart';
 import '../../core/ui/error_view.dart';
 import '../../core/ui/logo_segepes.dart';
+import '../../core/ui/tema_provider.dart';
 import 'auth_controller.dart';
 
 const _mensagemOffline = 'Sem conexão. Verifique sua internet.';
@@ -232,15 +233,18 @@ class _Cabecalho extends StatelessWidget {
               children: [
                 SeloSegepes(tamanho: 40),
                 SizedBox(width: 10),
-                Text(
-                  'SEGEPES',
-                  style: TextStyle(
-                    color: branco,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.4,
+                Expanded(
+                  child: Text(
+                    'SEGEPES',
+                    style: TextStyle(
+                      color: branco,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                    ),
                   ),
                 ),
+                BotaoTema(cor: branco),
               ],
             ),
             if (!compacto) ...[

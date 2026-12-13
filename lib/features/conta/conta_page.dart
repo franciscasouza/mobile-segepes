@@ -8,6 +8,7 @@ import '../../core/format/formatters.dart';
 import '../../core/ui/componentes.dart';
 import '../../core/ui/error_view.dart';
 import '../../core/ui/loading_view.dart';
+import '../../core/ui/tema_provider.dart';
 import '../../data/models/dispositivo.dart';
 import '../../data/models/sessao.dart';
 import '../aluno/carteirinha/carteirinha_page.dart' show iniciaisDoNome;
@@ -270,6 +271,11 @@ class _ContaPageState extends ConsumerState<ContaPage> {
               ),
             ),
             ..._contextos(me, tema),
+            _Titulo('Aparência', tema),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: SeletorTema(),
+            ),
             _Titulo('Aparelhos conectados', tema),
             _secao<List<Dispositivo>>(
               dispositivos,

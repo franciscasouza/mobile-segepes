@@ -55,18 +55,9 @@ class SolicitacoesPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     void recarregar() => ref.invalidate(solicitacoesProvider);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Stack(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: FilledButton.icon(
-            onPressed: () => context.push(rotaNovaSolicitacao),
-            icon: const Icon(Icons.add),
-            label: const Text('Nova solicitação'),
-          ),
-        ),
-        Expanded(
+        Positioned.fill(
           child: VistaAssincrona(
             valor: ref.watch(solicitacoesProvider),
             aoTentarDeNovo: recarregar,
@@ -81,6 +72,16 @@ class SolicitacoesPage extends ConsumerWidget {
               },
               child: _Lista(lista),
             ),
+          ),
+        ),
+        Positioned(
+          right: 16,
+          bottom: 16,
+          child: FloatingActionButton.extended(
+            heroTag: 'nova-solicitacao',
+            onPressed: () => context.push(rotaNovaSolicitacao),
+            icon: const Icon(Icons.add),
+            label: const Text('Nova solicitação'),
           ),
         ),
       ],
@@ -109,7 +110,7 @@ class _Lista extends StatelessWidget {
     }
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(top: 8, bottom: 16),
+      padding: const EdgeInsets.only(top: 8, bottom: 96),
       itemCount: itens.length,
       // Chave pela posição: o servidor nunca deveria repetir o id, mas a
       // tela não depende disso.

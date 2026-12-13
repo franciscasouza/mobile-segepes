@@ -77,15 +77,22 @@ ThemeData _tema(ColorScheme cores, {required Color fundo}) {
       headlineSmall: texto.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
       titleLarge: texto.titleLarge?.copyWith(fontWeight: FontWeight.w600),
       titleMedium: texto.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+      titleSmall: texto.titleSmall?.copyWith(fontWeight: FontWeight.w600),
     ),
     appBarTheme: AppBarTheme(
       backgroundColor: fundo,
       surfaceTintColor: const Color(0x00000000),
       scrolledUnderElevation: 0,
-      titleTextStyle: texto.titleLarge?.copyWith(
-        fontWeight: FontWeight.w600,
+      // Tamanho explícito: o estilo do tema de texto só ganha tamanho quando
+      // o Theme é lido, e o do AppBar não passa por isso.
+      titleTextStyle: TextStyle(
+        fontFamily: _fonte,
+        fontSize: 22,
+        fontWeight: FontWeight.w700,
         color: cores.onSurface,
       ),
+      iconTheme: IconThemeData(color: cores.onSurfaceVariant),
+      actionsIconTheme: IconThemeData(color: cores.onSurfaceVariant),
     ),
     cardTheme: CardThemeData(
       elevation: 0,
@@ -133,6 +140,18 @@ ThemeData _tema(ColorScheme cores, {required Color fundo}) {
       backgroundColor: cores.surface,
       surfaceTintColor: const Color(0x00000000),
       indicatorColor: cores.primary.withValues(alpha: 0.14),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: cores.primary,
+      foregroundColor: cores.onPrimary,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(16)),
+      ),
+      extendedTextStyle: const TextStyle(
+        fontFamily: _fonte,
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+      ),
     ),
     dividerTheme: DividerThemeData(color: cores.outlineVariant),
   );

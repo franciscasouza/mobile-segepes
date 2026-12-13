@@ -91,7 +91,7 @@ class _Resumo extends StatelessWidget {
       child: Row(
         children: [
           SizedBox.square(
-            dimension: 92,
+            dimension: 96,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -101,11 +101,19 @@ class _Resumo extends StatelessWidget {
                   strokeCap: StrokeCap.round,
                   backgroundColor: coresDoTom(context, Tom.neutro).fundo,
                 ),
+                // O percentual do servidor, como veio, no centro do anel.
                 Center(
-                  child: Icon(
-                    Icons.fact_check_outlined,
-                    color: tema.colorScheme.primary,
-                    size: 30,
+                  child: Column(
+                    key: const ValueKey('frequencia-geral'),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        formatarPercentual(frequencia.frequenciaGeral),
+                        style: tema.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -116,20 +124,8 @@ class _Resumo extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _Valor(
-                      chave: const ValueKey('frequencia-geral'),
-                      rotulo: 'Frequência geral',
-                      valor: formatarPercentual(frequencia.frequenciaGeral),
-                      estilo: tema.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
+                Text('Frequência geral', style: tema.textTheme.titleMedium),
+                const SizedBox(height: 6),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -139,7 +135,7 @@ class _Resumo extends StatelessWidget {
                       valor: formatarPercentual(
                         frequencia.frequenciaMinimaAprovacao,
                       ),
-                      estilo: tema.textTheme.titleMedium,
+                      estilo: tema.textTheme.titleSmall,
                     ),
                   ],
                 ),

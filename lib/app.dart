@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/ui/tema.dart';
+import 'core/ui/tema_provider.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/shell/router.dart';
 import 'push/push_coordinator.dart';
@@ -47,6 +48,7 @@ class _SegepesAppState extends ConsumerState<SegepesApp> {
       title: 'SEGEPES',
       theme: temaClaro(),
       darkTheme: temaEscuro(),
+      themeMode: ref.watch(temaProvider),
       locale: const Locale('pt', 'BR'),
       supportedLocales: const [Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
