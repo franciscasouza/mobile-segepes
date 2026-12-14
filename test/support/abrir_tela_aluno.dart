@@ -26,6 +26,15 @@ Future<ProviderContainer> abrirTelaAluno(
   FakeAuthController? auth,
   bool assentar = true,
 }) async {
+  // Tela de celular em pé (a lista é preguiçosa: o que passa da tela não
+  // é montado, e os cartões das telas do aluno são mais altos que a tela padrão).
+  // Só quando o teste não escolheu um tamanho próprio (o padrão é 2400x1800
+  // com densidade 3).
+  if (tester.view.physicalSize == const Size(2400, 1800)) {
+    tester.view.physicalSize = const Size(800, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
   final container = ProviderContainer(
     overrides: [
       alunoRepositoryProvider.overrideWithValue(repo),

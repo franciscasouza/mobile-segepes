@@ -1,12 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modify this file to customize your launch splash screen -->
+<!-- Splash nativa (Android 11 e anteriores): o degradê do SEGEPES com o selo
+     do logo no centro. A tela de carregamento do Flutter continua o mesmo
+     desenho. No Android 12+ vale values-v31/styles.xml. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@android:color/white" />
-
-    <!-- You can insert your own image assets here -->
-    <!-- <item>
-        <bitmap
-            android:gravity="center"
-            android:src="@mipmap/launch_image" />
-    </item> -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="@color/splash_inicio"
+                android:centerColor="@color/splash_meio"
+                android:endColor="@color/splash_fim"
+                android:type="linear" />
+        </shape>
+    </item>
+    <item
+        android:width="96dp"
+        android:height="96dp"
+        android:drawable="@drawable/splash_logo"
+        android:gravity="center" />
 </layer-list>

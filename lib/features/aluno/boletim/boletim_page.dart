@@ -3,8 +3,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format/formatters.dart';
+import '../../../core/ui/componentes.dart';
 import '../../../data/models/aluno_boletim.dart';
+import '../../../data/models/aluno_turma.dart';
 import '../com_matricula.dart';
+import '../matricula_selector.dart';
 import '../conteudos/conteudos_page.dart';
 import '../loaded_async_view.dart';
 import 'boletim_providers.dart';
@@ -52,13 +55,20 @@ class _BoletimLista extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    // Cabeçalho do módulo antes da primeira disciplina de cada sequência
+    // (a ordem é a do servidor; só agrupa as vizinhas).
+    String? moduloAnterior;
     return ListView(
       // Permite puxar para atualizar mesmo com pouco conteúdo.
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(top: 4, bottom: 16),
       children: [
+        _CartaoTurma(boletim),
         _Resumo(boletim),
-        for (final (indice, d) in boletim.disciplinas.indexed)
+        for (final (indice, d) in boletim.disciplinas.indexed) ...[
+          if (d.nomeModulo.trim().isNotEmpty && d.nomeModulo != moduloAnterior)
+            TituloSecao(moduloAnterior = d.nomeModulo),
           _DisciplinaTile(
             // Linhas da grade sem registro do aluno vêm TODAS com id 0 (é o
             // normal): chave repetida quebraria a lista ao reconstruir. A
@@ -70,11 +80,82 @@ class _BoletimLista extends StatelessWidget {
             ),
             d,
           ),
+        ],
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            'Gerado em ${formatarDataHora(boletim.geradoEm)}',
+            textAlign: TextAlign.center,
+            style: tema.textTheme.bodySmall?.copyWith(
+              color: tema.colorScheme.outline,
+            ),
+          ),
+        ),
       ],
     );
   }
 }
 
+/// Curso e turma da matrícula em uso. Com mais de uma matrícula, tocar
+/// abre a escolha (a mesma do botão do `AppBar`).
+class _CartaoTurma extends ConsumerWidget {
+  const _CartaoTurma(this.boletim);
+
+  final Boletim boletim;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tema = Theme.of(context);
+    final turmas = ref.watch(turmasProvider).value?.data ?? const [];
+    TurmaAluno? atual;
+    for (final t in turmas) {
+      if (t.alunoTurmaId == boletim.alunoTurmaId) atual = t;
+    }
+    final curso = atual?.curso.trim() ?? '';
+    final variasMatriculas = turmas.length > 1;
+    return Cartao(
+      margem: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      aoTocar: variasMatriculas ? () => abrirMatriculas(context) : null,
+      child: Row(
+        children: [
+          const IconeQuadrado(Icons.school_outlined),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (curso.isNotEmpty)
+                  Text(curso, style: tema.textTheme.titleSmall),
+                // Turma e ano em textos separados, como vieram.
+                DefaultTextStyle.merge(
+                  style: curso.isEmpty
+                      ? tema.textTheme.titleSmall
+                      : tema.textTheme.bodySmall?.copyWith(
+                          color: tema.colorScheme.outline,
+                        ),
+                  child: Wrap(
+                    children: [
+                      Text(boletim.nomeTurma),
+                      if (boletim.anoLetivo.trim().isNotEmpty) ...[
+                        const Text(' · '),
+                        Text(boletim.anoLetivo),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (variasMatriculas)
+            Icon(Icons.expand_more, color: tema.colorScheme.outline),
+        ],
+      ),
+    );
+  }
+}
+
+/// Resumo no cartão em degradê da marca. Os textos são os do servidor.
 class _Resumo extends StatelessWidget {
   const _Resumo(this.boletim);
 
@@ -82,54 +163,56 @@ class _Resumo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return Card(
-      margin: const EdgeInsets.all(16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(boletim.nomeTurma, style: tema.textTheme.titleMedium),
-            if (boletim.anoLetivo.isNotEmpty)
-              Text(boletim.anoLetivo, style: tema.textTheme.bodyMedium),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // "Nota total" é a SOMA das notas finais (não é média).
-                _Indicador(
-                  chave: const ValueKey('nota-total'),
-                  rotulo: 'Nota total',
-                  valor: formatarNumero(boletim.notaTotal),
-                ),
-                _Indicador(
-                  chave: const ValueKey('frequencia-geral'),
-                  rotulo: 'Frequência geral',
-                  valor: formatarPercentual(boletim.frequenciaGeral),
-                ),
-                _Indicador(
-                  chave: const ValueKey('situacao-final'),
-                  rotulo: 'Situação',
-                  valor: boletim.situacaoFinal.isEmpty
-                      ? _semValor
-                      : boletim.situacaoFinal,
-                ),
-              ],
+    return ResumoMarca(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Situação como veio do servidor, numa etiqueta translúcida.
+          DecoratedBox(
+            key: const ValueKey('situacao-final'),
+            decoration: const BoxDecoration(
+              color: Color(0x40FFFFFF),
+              borderRadius: BorderRadius.all(Radius.circular(20)),
             ),
-            const SizedBox(height: 12),
-            Text(
-              'Mínimo para aprovação: nota '
-              '${formatarNumero(boletim.notaMinimaAprovacao)} · frequência '
-              '${formatarPercentual(boletim.frequenciaMinimaAprovacao)}',
-              style: tema.textTheme.bodySmall,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              child: Text(
+                boletim.situacaoFinal.isEmpty
+                    ? _semValor
+                    : boletim.situacaoFinal,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
-            Text(
-              'Gerado em ${formatarDataHora(boletim.geradoEm)}',
-              style: tema.textTheme.bodySmall,
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // "Nota total" é a SOMA das notas finais (não é média).
+              _Indicador(
+                chave: const ValueKey('nota-total'),
+                rotulo: 'Nota total',
+                valor: formatarNumero(boletim.notaTotal),
+              ),
+              _Indicador(
+                chave: const ValueKey('frequencia-geral'),
+                rotulo: 'Frequência',
+                valor: formatarPercentual(boletim.frequenciaGeral),
+              ),
+              _Indicador(
+                chave: const ValueKey('minimos'),
+                rotulo: 'Mínimo',
+                valor:
+                    '${formatarNumero(boletim.notaMinimaAprovacao)} · '
+                    '${formatarPercentual(boletim.frequenciaMinimaAprovacao)}',
+                menor: true,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -140,30 +223,43 @@ class _Indicador extends StatelessWidget {
     required this.chave,
     required this.rotulo,
     required this.valor,
+    this.menor = false,
   });
 
   final Key chave;
   final String rotulo;
   final String valor;
 
+  /// Valor composto (os mínimos): um pouco menor.
+  final bool menor;
+
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
     return Expanded(
       child: Column(
         key: chave,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(rotulo, style: tema.textTheme.labelMedium),
+          Text(
+            rotulo,
+            style: const TextStyle(fontSize: 12, color: Color(0xEBFFFFFF)),
+          ),
           const SizedBox(height: 2),
-          Text(valor, style: tema.textTheme.titleLarge),
+          Text(
+            valor,
+            style: TextStyle(
+              fontSize: menor ? 15 : 24,
+              height: menor ? 1.9 : null,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-/// Uma disciplina. Tocar na linha abre os conteúdos (só se houver: id 0 e
+/// Uma disciplina, num cartão. Tocar abre os conteúdos (só se houver: id 0 e
 /// dispensada não abrem); o botão de seta expande as etapas.
 class _DisciplinaTile extends StatefulWidget {
   const _DisciplinaTile(this.disciplina, {super.key});
@@ -182,71 +278,91 @@ class _DisciplinaTileState extends State<_DisciplinaTile> {
     final d = widget.disciplina;
     final tema = Theme.of(context);
     final etapas = d.etapas ?? const <EtapaNota>[];
-    final detalhes = [
-      d.nomeModulo,
-      if (d.cargaHoraria != null)
-        '${formatarNumero(d.cargaHoraria, casas: 0)} h',
-    ].where((t) => t.isNotEmpty).join(' · ');
-    return Column(
-      children: [
-        ListTile(
-          onTap: d.temConteudo
-              ? () => context.push(
-                  caminhoDosConteudos(d.alunoDisciplinaId, d.nomeDisciplina),
-                )
-              : null,
-          title: Text(d.nomeDisciplina),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (detalhes.isNotEmpty) Text(detalhes),
-              // Texto do servidor, como veio (sem traduzir nem derivar).
-              Text(d.situacao.isEmpty ? _semValor : d.situacao),
-              if (d.notaRecuperacao != null)
-                Text('Recuperação: ${formatarNumero(d.notaRecuperacao)}'),
-              if (d.notaFinalComRecuperacao != null)
-                Text(
-                  'Final com recuperação: '
-                  '${formatarNumero(d.notaFinalComRecuperacao)}',
-                ),
-            ],
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text('Nota final', style: tema.textTheme.labelSmall),
-                  Text(
-                    formatarNumero(d.notaFinal),
-                    style: tema.textTheme.titleMedium,
-                  ),
-                ],
-              ),
-              if (etapas.isNotEmpty)
-                IconButton(
-                  key: const ValueKey('expandir-etapas'),
-                  tooltip: _expandida ? 'Ocultar etapas' : 'Ver etapas',
-                  icon: Icon(
-                    _expandida ? Icons.expand_less : Icons.expand_more,
-                  ),
-                  onPressed: () => setState(() => _expandida = !_expandida),
-                ),
-            ],
-          ),
-        ),
-        if (_expandida)
-          for (final e in etapas)
-            ListTile(
-              dense: true,
-              contentPadding: const EdgeInsets.only(left: 32, right: 16),
-              title: Text(e.nomeEtapa),
-              trailing: Text(formatarNumero(e.nota)),
+    final carga = d.cargaHoraria == null
+        ? ''
+        : '${formatarNumero(d.cargaHoraria, casas: 0)} h';
+    final semNota = d.notaFinal == null;
+    return Cartao(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          ListTile(
+            contentPadding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+            onTap: d.temConteudo
+                ? () => context.push(
+                    caminhoDosConteudos(d.alunoDisciplinaId, d.nomeDisciplina),
+                  )
+                : null,
+            title: Text(
+              d.nomeDisciplina,
+              style: tema.textTheme.titleSmall?.copyWith(fontSize: 15),
             ),
-        const Divider(height: 1),
-      ],
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (carga.isNotEmpty) Text(carga),
+                const SizedBox(height: 6),
+                // Texto do servidor, como veio (sem traduzir nem derivar):
+                // por isso a etiqueta tem sempre o mesmo tom.
+                Etiqueta(d.situacao.isEmpty ? _semValor : d.situacao),
+                if (d.notaRecuperacao != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Recuperação: ${formatarNumero(d.notaRecuperacao)}',
+                    ),
+                  ),
+                if (d.notaFinalComRecuperacao != null)
+                  Text(
+                    'Final com recuperação: '
+                    '${formatarNumero(d.notaFinalComRecuperacao)}',
+                  ),
+              ],
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      formatarNumero(d.notaFinal),
+                      style: tema.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: semNota ? tema.colorScheme.outline : null,
+                      ),
+                    ),
+                    Text('Nota final', style: tema.textTheme.labelSmall),
+                  ],
+                ),
+                if (etapas.isNotEmpty)
+                  IconButton(
+                    key: const ValueKey('expandir-etapas'),
+                    tooltip: _expandida ? 'Ocultar etapas' : 'Ver etapas',
+                    icon: Icon(
+                      _expandida ? Icons.expand_less : Icons.expand_more,
+                    ),
+                    onPressed: () => setState(() => _expandida = !_expandida),
+                  ),
+              ],
+            ),
+          ),
+          if (_expandida) ...[
+            const Divider(height: 1, indent: 16, endIndent: 16),
+            for (final e in etapas)
+              ListTile(
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                title: Text(e.nomeEtapa),
+                trailing: Text(
+                  formatarNumero(e.nota),
+                  style: tema.textTheme.titleSmall,
+                ),
+              ),
+          ],
+        ],
+      ),
     );
   }
 }

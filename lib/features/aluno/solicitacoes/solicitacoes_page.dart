@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/errors/app_exception.dart';
 import '../../../core/format/formatters.dart';
+import '../../../core/ui/componentes.dart';
 import '../../../core/ui/error_view.dart';
 import '../../../core/ui/loading_view.dart';
 import '../../../data/models/solicitacao.dart';
@@ -54,18 +55,9 @@ class SolicitacoesPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     void recarregar() => ref.invalidate(solicitacoesProvider);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Stack(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: FilledButton.icon(
-            onPressed: () => context.push(rotaNovaSolicitacao),
-            icon: const Icon(Icons.add),
-            label: const Text('Nova solicitação'),
-          ),
-        ),
-        Expanded(
+        Positioned.fill(
           child: VistaAssincrona(
             valor: ref.watch(solicitacoesProvider),
             aoTentarDeNovo: recarregar,
@@ -80,6 +72,16 @@ class SolicitacoesPage extends ConsumerWidget {
               },
               child: _Lista(lista),
             ),
+          ),
+        ),
+        Positioned(
+          right: 16,
+          bottom: 16,
+          child: FloatingActionButton.extended(
+            heroTag: 'nova-solicitacao',
+            onPressed: () => context.push(rotaNovaSolicitacao),
+            icon: const Icon(Icons.add),
+            label: const Text('Nova solicitação'),
           ),
         ),
       ],
@@ -108,7 +110,7 @@ class _Lista extends StatelessWidget {
     }
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(top: 8, bottom: 96),
       itemCount: itens.length,
       // Chave pela posição: o servidor nunca deveria repetir o id, mas a
       // tela não depende disso.
@@ -118,6 +120,16 @@ class _Lista extends StatelessWidget {
   }
 }
 
+/// Tom da etiqueta pelo status (um valor fixo da API); status novo ou
+/// desconhecido fica neutro.
+Tom tomDoStatus(String status) => switch (status) {
+  'Concluida' || 'Aprovada' || 'Pronto' || 'Entregue' => Tom.sucesso,
+  'AguardandoComplemento' => Tom.aviso,
+  'Rejeitada' || 'Indeferido' => Tom.erro,
+  'Pendente' || 'EmAnalise' || 'EmProducao' => Tom.info,
+  _ => Tom.neutro,
+};
+
 class _Linha extends StatelessWidget {
   const _Linha({super.key, required this.item});
 
@@ -126,25 +138,37 @@ class _Linha extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    return Column(
-      children: [
-        ListTile(
-          title: Text(rotuloTipoSolicitacao(item.tipo)),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Protocolo ${item.protocolo}'),
-              Text('Criada em ${formatarDataHora(item.criadaEm)}'),
-            ],
+    final tom = tomDoStatus(item.status);
+    final sub = tema.textTheme.bodySmall?.copyWith(
+      color: tema.colorScheme.outline,
+    );
+    return Cartao(
+      aoTocar: () => context.push(rotaDaSolicitacao(item.id)),
+      child: Row(
+        children: [
+          IconeQuadrado(Icons.description_outlined, tom: tom),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  rotuloTipoSolicitacao(item.tipo),
+                  style: tema.textTheme.titleSmall?.copyWith(fontSize: 15),
+                ),
+                const SizedBox(height: 2),
+                Text('Protocolo ${item.protocolo}', style: sub),
+                Text(
+                  'Criada em ${formatarDataHora(item.criadaEm)}',
+                  style: sub,
+                ),
+              ],
+            ),
           ),
-          trailing: Text(
-            rotuloStatus(item.status),
-            style: tema.textTheme.labelLarge,
-          ),
-          onTap: () => context.push(rotaDaSolicitacao(item.id)),
-        ),
-        const Divider(height: 1),
-      ],
+          const SizedBox(width: 8),
+          Etiqueta(rotuloStatus(item.status), tom: tom),
+        ],
+      ),
     );
   }
 }

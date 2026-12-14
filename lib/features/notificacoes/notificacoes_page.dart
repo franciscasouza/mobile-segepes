@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format/formatters.dart';
+import '../../core/ui/componentes.dart';
 import '../../core/ui/error_view.dart';
 import '../../core/ui/loading_view.dart';
 import '../../data/models/notificacao.dart';
@@ -180,7 +181,7 @@ class _ConteudoState extends ConsumerState<_Conteudo> {
           )
         : ListView.builder(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.only(top: 8, bottom: 16),
             // Linhas + o rodapé "carregar mais" (quando há outra página).
             itemCount: itens.length + (estado.proximoAntesDeId == null ? 0 : 1),
             itemBuilder: (context, i) {
@@ -240,41 +241,60 @@ class _Linha extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = notificacao;
     final tema = Theme.of(context);
-    return Column(
-      children: [
-        ListTile(
-          leading: n.lida
-              ? const SizedBox(width: 12)
-              : Semantics(
-                  key: ValueKey('nao-lida-${n.id}'),
-                  label: 'Não lida',
-                  child: Icon(
-                    Icons.circle,
-                    size: 12,
-                    color: tema.colorScheme.primary,
-                  ),
+    final icone = IconeQuadrado(
+      Icons.notifications_outlined,
+      tom: n.lida ? Tom.neutro : Tom.info,
+    );
+    return Cartao(
+      margem: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: EdgeInsets.zero,
+      child: ListTile(
+        contentPadding: const EdgeInsets.fromLTRB(12, 6, 16, 6),
+        leading: n.lida
+            ? icone
+            : Semantics(
+                key: ValueKey('nao-lida-${n.id}'),
+                label: 'Não lida',
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    icone,
+                    Positioned(
+                      right: -2,
+                      top: -2,
+                      child: Icon(
+                        Icons.circle,
+                        size: 12,
+                        color: tema.colorScheme.primary,
+                      ),
+                    ),
+                  ],
                 ),
-          title: Text(
-            n.titulo,
-            style: n.lida
-                ? null
-                : tema.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-          ),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (n.mensagem.isNotEmpty) Text(n.mensagem),
-              // Horário de parede: o texto mostra os campos como vieram,
-              // sem conversão de fuso.
-              Text(formatarDataHora(n.data)),
-            ],
-          ),
-          onTap: aoTocar,
+              ),
+        title: Text(
+          n.titulo,
+          style: n.lida
+              ? tema.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w500)
+              : tema.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
         ),
-        const Divider(height: 1),
-      ],
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (n.mensagem.isNotEmpty) Text(n.mensagem),
+            // Horário de parede: o texto mostra os campos como vieram,
+            // sem conversão de fuso.
+            Text(
+              formatarDataHora(n.data),
+              style: tema.textTheme.bodySmall?.copyWith(
+                color: tema.colorScheme.outline,
+              ),
+            ),
+          ],
+        ),
+        onTap: aoTocar,
+      ),
     );
   }
 }

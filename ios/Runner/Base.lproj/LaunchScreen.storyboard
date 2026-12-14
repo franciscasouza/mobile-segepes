@@ -16,11 +16,17 @@
                     <view key="view" contentMode="scaleToFill" id="Ze5-6b-2t3">
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
+                            <imageView opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="scaleToFill" image="LaunchBackground" translatesAutoresizingMaskIntoConstraints="NO" id="Bg1-sg-Fnd">
+                            </imageView>
                             <imageView opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center" image="LaunchImage" translatesAutoresizingMaskIntoConstraints="NO" id="YRO-k0-Ey4">
                             </imageView>
                         </subviews>
-                        <color key="backgroundColor" red="1" green="1" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <color key="backgroundColor" red="0.24313725490196078" green="0.6470588235294118" blue="0.96078431372549022" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
+                            <constraint firstItem="Bg1-sg-Fnd" firstAttribute="top" secondItem="Ze5-6b-2t3" secondAttribute="top" id="Bg2-tp-0aa"/>
+                            <constraint firstItem="Bg1-sg-Fnd" firstAttribute="bottom" secondItem="Ze5-6b-2t3" secondAttribute="bottom" id="Bg3-bt-0aa"/>
+                            <constraint firstItem="Bg1-sg-Fnd" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" id="Bg4-ld-0aa"/>
+                            <constraint firstItem="Bg1-sg-Fnd" firstAttribute="trailing" secondItem="Ze5-6b-2t3" secondAttribute="trailing" id="Bg5-tr-0aa"/>
                             <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="1a2-6s-vTC"/>
                             <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="4X2-HB-R7a"/>
                         </constraints>
@@ -32,6 +38,7 @@
         </scene>
     </scenes>
     <resources>
-        <image name="LaunchImage" width="168" height="185"/>
+        <image name="LaunchBackground" width="8" height="1024"/>
+        <image name="LaunchImage" width="96" height="96"/>
     </resources>
 </document>

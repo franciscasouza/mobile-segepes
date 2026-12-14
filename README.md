@@ -2,8 +2,8 @@
 
 Aplicativo Flutter do SEGEPES (alunos e professores dos CEETs).
 
-- **Estado:** perfil **Aluno** completo (login, boletim, frequência, horário, conteúdos, carteirinha, solicitações, notificações). O perfil **Professor** tem só uma tela provisória; chamada e notas offline são a fase 3.
-- **Backend:** API `/api/app/v1` do SEGEPES.Web (repositório do site). O contrato está em [docs/API_APP_V1.md](docs/API_APP_V1.md), cópia de referência. A fonte de verdade fica no repositório do backend.
+- **Estado:** perfil **Aluno** completo (login, boletim, frequência, horário, conteúdos, carteirinha, solicitações, notificações). O perfil **Professor** tem a leitura offline (disciplinas, diário, chamada e notas só para consulta, resultados), etapa 1 da fase 3; lançar chamada, conteúdo e notas com a fila offline é a etapa 2.
+- **Backend:** API `/api/app/v1` do SEGEPES.Web (repositório do site). O contrato está em [docs/API_APP_V1.md](docs/API_APP_V1.md) (aluno) e [docs/API_APP_V1_PROFESSOR.md](docs/API_APP_V1_PROFESSOR.md) (professor, com as instruções da fila offline em [docs/API_APP_V1_PROFESSOR_APP.md](docs/API_APP_V1_PROFESSOR_APP.md)), cópias de referência. A fonte de verdade fica no repositório do backend.
 - **Guia completo** (ambiente, build, push, segurança e checklist no aparelho): [docs/APP_FLUTTER.md](docs/APP_FLUTTER.md).
 
 ## Começando

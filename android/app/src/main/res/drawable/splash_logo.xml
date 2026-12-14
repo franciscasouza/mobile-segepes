@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Selo do logo SEGEPES (capelo), o mesmo desenho do site. 96 dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <group>
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillAlpha="0.22"
+            android:pathData="M26,0 H70 A26,26 0 0 1 96,26 V70 A26,26 0 0 1 70,96 H26 A26,26 0 0 1 0,70 V26 A26,26 0 0 1 26,0 Z" />
+        <group
+            android:scaleX="2.3333"
+            android:scaleY="2.3333"
+            android:translateX="20"
+            android:translateY="20">
+        <path
+            android:pathData="M12,3 L2,8 L12,13 L22,8 Z"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="1.8"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M6,10.5 V16 C6,17.5 8.5,19 12,19 C15.5,19 18,17.5 18,16 V10.5"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="1.8"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M22,8 V14"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="1.8"
+            android:strokeLineCap="round" />
+        </group>
+    </group>
+</vector>

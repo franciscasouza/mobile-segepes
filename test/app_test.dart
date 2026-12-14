@@ -5,13 +5,14 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:segepes_app/app.dart';
 import 'package:segepes_app/app_providers.dart';
-import 'package:segepes_app/core/ui/loading_view.dart';
+import 'package:segepes_app/core/ui/splash_view.dart';
 import 'package:segepes_app/data/models/sessao.dart';
 import 'package:segepes_app/features/auth/auth_controller.dart';
 import 'package:segepes_app/push/push_service.dart';
 
 import 'support/fake_aluno_repository.dart';
 import 'support/fake_auth_controller.dart';
+import 'support/fake_professor_repository.dart';
 import 'support/fake_push_service.dart';
 import 'support/notificacoes_harness.dart';
 
@@ -62,16 +63,20 @@ void main() {
     expect(find.text('Nota total'), findsOneWidget);
   });
 
-  testWidgets('professor cai na tela provisória', (tester) async {
+  testWidgets('professor cai na casca dele (Hoje e Turmas)', (tester) async {
     await _subir(
       tester,
       Autenticado(sessaoDeTeste(perfil: PerfilApp.professor)),
+      extras: [
+        professorRepositoryProvider.overrideWithValue(
+          FakeProfessorRepository(),
+        ),
+      ],
     );
-    expect(find.byType(NavigationBar), findsNothing);
-    expect(
-      find.text('A área do professor chega em uma próxima versão.'),
-      findsOneWidget,
-    );
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('Hoje'), findsWidgets);
+    expect(find.text('Turmas'), findsOneWidget);
+    expect(find.text('Boletim'), findsNothing);
   });
 
   testWidgets('segue as mudanças do AuthState', (tester) async {
@@ -96,7 +101,7 @@ void main() {
     expect(find.text('Trocar senha'), findsWidgets);
   });
 
-  testWidgets('/carregando usa o LoadingView', (tester) async {
+  testWidgets('/carregando mostra a splash', (tester) async {
     final fake = FakeAuthController(const AuthCarregando());
     await tester.pumpWidget(
       ProviderScope(
@@ -106,7 +111,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(find.byType(LoadingView), findsOneWidget);
+    expect(find.byType(SplashView), findsOneWidget);
   });
 
   testWidgets('restaurar que lança não deixa o app preso no spinner', (
@@ -117,7 +122,7 @@ void main() {
       const AuthCarregando(),
       restaurarErro: StateError('falha inesperada'),
     );
-    expect(find.byType(LoadingView), findsNothing);
+    expect(find.byType(SplashView), findsNothing);
     expect(find.text('Entrar'), findsWidgets);
   });
 
