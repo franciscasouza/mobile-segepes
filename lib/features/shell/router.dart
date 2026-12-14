@@ -22,6 +22,7 @@ import '../notificacoes/notificacoes_page.dart';
 import 'aluno_shell.dart';
 import '../professor/aula_avaliacao_pages.dart';
 import '../professor/disciplina_page.dart';
+import '../professor/envios_page.dart';
 import '../professor/hoje_page.dart';
 import '../professor/professor_shell.dart';
 import '../professor/turmas_page.dart';
@@ -32,6 +33,7 @@ const rotaTrocarSenha = '/trocar-senha';
 const rotaBoletim = '/aluno/boletim';
 const rotaProfessor = '/professor';
 const rotaTurmasProfessor = '/professor/turmas';
+const rotaEnviosProfessor = '/professor/envios';
 const _rotasComuns = {'/notificacoes', '/conta'};
 
 /// Redirecionamento por estado de autenticação e perfil. Função pura: devolve
@@ -175,6 +177,14 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: rotaTurmasProfessor,
                 builder: (_, _) => const TurmasPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: rotaEnviosProfessor,
+                builder: (_, _) => const EnviosPage(),
               ),
             ],
           ),

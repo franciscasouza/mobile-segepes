@@ -37,6 +37,16 @@ class AppDatabase extends _$AppDatabase {
 }
 
 const _nomeArquivo = 'segepes_cache.db';
+const _nomeArquivoFila = 'segepes_fila.db';
+
+/// Banco da fila offline do professor (e da última hora do servidor): mesma
+/// tabela chave/JSON e mesma chave de criptografia do cache, mas em OUTRO
+/// arquivo, que o login, o logout e a troca de contexto não apagam (o guia
+/// da API manda preservar a fila).
+Future<QueryExecutor> abrirBancoDaFila({required String chave}) async {
+  final dir = await getApplicationSupportDirectory();
+  return abrirBancoEm(File(p.join(dir.path, _nomeArquivoFila)), chave: chave);
+}
 
 /// Abre o banco criptografado (SQLCipher) no diretório de suporte do app.
 ///
@@ -48,6 +58,12 @@ const _nomeArquivo = 'segepes_cache.db';
 Future<QueryExecutor> abrirBancoCriptografado({required String chave}) async {
   final dir = await getApplicationSupportDirectory();
   return abrirBancoEm(File(p.join(dir.path, _nomeArquivo)), chave: chave);
+}
+
+/// Apaga o arquivo do banco da fila (só quando ele não abre).
+Future<void> apagarBancoDaFila() async {
+  final dir = await getApplicationSupportDirectory();
+  await apagarBancoEm(File(p.join(dir.path, _nomeArquivoFila)));
 }
 
 /// Apaga o arquivo do banco local (e `-wal`, `-shm`, `-journal`) pelo

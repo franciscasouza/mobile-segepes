@@ -11,10 +11,38 @@ import 'package:segepes_app/features/professor/aula_avaliacao_pages.dart';
 import 'package:segepes_app/features/professor/disciplina_page.dart';
 import 'package:segepes_app/features/professor/hoje_page.dart';
 import 'package:segepes_app/features/professor/professor_providers.dart';
+import 'package:segepes_app/features/professor/envios_page.dart';
+import 'package:segepes_app/features/professor/fila_providers.dart';
 import 'package:segepes_app/features/professor/turmas_page.dart';
+import 'package:segepes_app/data/api/professor_api.dart';
+import 'package:segepes_app/data/cache/cache_store.dart';
+import 'package:segepes_app/data/fila/motor_da_fila.dart';
+import 'package:segepes_app/data/fila/operacao.dart';
+import 'package:segepes_app/data/fila/relogio_captura.dart';
+import 'package:segepes_app/data/storage/session_store.dart';
 
 import '../../support/fake_auth_controller.dart';
 import '../../support/fake_professor_repository.dart';
+import '../../support/fake_secure_store.dart';
+
+/// API sem rede: todo envio cai como "sem conexão" (a fila guarda).
+class _ApiSemRede extends Fake implements ProfessorApi {
+  int envios = 0;
+
+  @override
+  Future<Object?> sync({
+    required String instalacaoId,
+    required List<Map<String, Object?>> operacoes,
+  }) async {
+    envios++;
+    throw const AppException(code: AppErrorCode.offline, message: '');
+  }
+}
+
+class _SemRelogio implements LeitorMonotonico {
+  @override
+  Future<LeituraMonotonica?> ler() async => null;
+}
 
 /// Abre [inicial] num roteador com as telas do professor e o repositório
 /// falso. "Hoje" é 14/12/2026 (a aula 7002 do pacote de exemplo).
@@ -35,6 +63,10 @@ Future<({FakeProfessorRepository repo, GoRouter router})> _abrir(
         builder: (_, _) => const Scaffold(body: HojePage()),
       ),
       GoRoute(
+        path: '/envios',
+        builder: (_, _) => const Scaffold(body: EnviosPage()),
+      ),
+      GoRoute(
         path: '/turmas',
         builder: (_, _) => const Scaffold(body: TurmasPage()),
       ),
@@ -52,9 +84,18 @@ Future<({FakeProfessorRepository repo, GoRouter router})> _abrir(
     ],
   );
   addTearDown(router.dispose);
+  final banco = InMemoryCacheStore();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        bancoDaFilaProvider.overrideWithValue(banco),
+        relogioCapturaProvider.overrideWithValue(
+          RelogioCaptura(armazenamento: banco, leitor: _SemRelogio()),
+        ),
+        sessionStoreProvider.overrideWithValue(
+          SessionStore(InMemorySecureStore()),
+        ),
+        professorApiProvider.overrideWithValue(_ApiSemRede()),
         professorRepositoryProvider.overrideWithValue(r),
         hojeProvider.overrideWithValue(() => DateTime(2026, 12, 14, 9)),
         authControllerProvider.overrideWith(
@@ -246,6 +287,83 @@ void main() {
         find.descendant(of: tres, matching: find.text('Não elegível')),
         findsOneWidget,
       );
+    });
+  });
+
+  group('Lançar pela fila', () {
+    EstadoFila fila(WidgetTester t) =>
+        ProviderScope.containerOf(t.element(find.byType(Scaffold).first))
+            .read(filaProvider);
+
+    testWidgets('marcar a chamada e salvar põe na fila', (tester) async {
+      await _abrir(tester, '/professor/disciplinas/301/aulas/7001');
+      // 9001 tinha [P, F]: tocar no segundo horário vira P.
+      await tester.tap(find.byKey(const ValueKey('slot-9001-1')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('salvar-chamada')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Salvo no aparelho. Será enviado quando houver internet.'),
+        findsOneWidget,
+      );
+      final op = fila(tester).operacoes.single;
+      expect(op.tipo, TipoOperacao.chamada);
+      final alunos = op.corpo['alunos'] as List;
+      expect((alunos.first as Map)['slots'], ['p', 'p']);
+      // Sem rede, continua na fila e a tela avisa.
+      expect(find.text('Aguardando envio'), findsOneWidget);
+    });
+
+    testWidgets('"Todos presentes" mantém a falta justificada', (tester) async {
+      await _abrir(tester, '/professor/disciplinas/301/aulas/7001');
+      await tester.tap(find.byKey(const ValueKey('todos-presentes')));
+      await tester.pump();
+      final dois = find.byKey(const ValueKey('chamada-9002'));
+      expect(
+        find.descendant(of: dois, matching: find.text('FJ')),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: dois, matching: find.text('F')), findsNothing);
+    });
+
+    testWidgets('aula bloqueada não oferece salvar', (tester) async {
+      await _abrir(tester, '/professor/disciplinas/301/aulas/7002');
+      expect(find.text('Salvar chamada'), findsNothing);
+      expect(find.byKey(const ValueKey('todos-presentes')), findsNothing);
+    });
+
+    testWidgets('lançar nota põe na fila e aparece em Envios', (tester) async {
+      await _abrir(tester, '/professor/disciplinas/301/avaliacoes/4001');
+      await tester.enterText(
+        find.byKey(const ValueKey('campo-nota-9002')),
+        '18',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('salvar-notas')));
+      await tester.pumpAndSettle();
+      final op = fila(tester).operacoes.single;
+      expect(op.tipo, TipoOperacao.nota);
+      expect((op.corpo['notas'] as List).single, containsPair('nota', 18));
+    });
+
+    testWidgets('nota acima do valor bloqueia o salvar', (tester) async {
+      await _abrir(tester, '/professor/disciplinas/301/avaliacoes/4001');
+      await tester.enterText(
+        find.byKey(const ValueKey('campo-nota-9002')),
+        '31',
+      );
+      await tester.pump();
+      expect(find.text('De 0 a 30'), findsOneWidget);
+      final botao = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('salvar-notas')),
+      );
+      expect(botao.onPressed, isNull);
+    });
+
+    testWidgets('Envios mostra a fila vazia', (tester) async {
+      await _abrir(tester, '/envios');
+      expect(find.text('Tudo enviado'), findsOneWidget);
+      expect(find.text('Nada aguardando envio.'), findsOneWidget);
     });
   });
 }

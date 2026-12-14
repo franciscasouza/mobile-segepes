@@ -31,6 +31,19 @@ class ProfessorApi {
   Future<Object?> notas(int avaliacaoId) =>
       _c.dados('GET', 'professor/avaliacoes/$avaliacaoId/notas');
 
+  /// `POST professor/sync` (§4). O servidor processa uma operação por vez e
+  /// o proxy corta em 60 s: espera um pouco mais que isso antes de desistir
+  /// (tempo esgotado = resultado desconhecido, quem chama reenvia).
+  Future<Object?> sync({
+    required String instalacaoId,
+    required List<Map<String, Object?>> operacoes,
+  }) => _c.dados(
+    'POST',
+    'professor/sync',
+    corpo: {'instalacaoId': instalacaoId, 'operacoes': operacoes},
+    tempoDeResposta: const Duration(seconds: 75),
+  );
+
   Future<Object?> resultados(int disciplinaId) =>
       _c.dados('GET', 'professor/disciplinas/$disciplinaId/resultados');
 

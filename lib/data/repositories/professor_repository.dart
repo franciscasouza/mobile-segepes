@@ -19,13 +19,35 @@ class ProfessorRepository {
     required ProfessorApi api,
     required CacheStore cache,
     DateTime Function() agora = DateTime.now,
+    Future<void> Function(DateTime servidorEm)? aoReceberHoraDoServidor,
   }) : _api = api,
        _cache = cache,
-       _agora = agora;
+       _agora = agora,
+       _horaDoServidor = aoReceberHoraDoServidor;
 
   final ProfessorApi _api;
   final CacheStore _cache;
   final DateTime Function() _agora;
+  final Future<void> Function(DateTime)? _horaDoServidor;
+
+  ProfessorApi get api => _api;
+
+  /// Guarda o `geradoEm` de uma resposta NOVA (nunca do cache) como a última
+  /// hora do servidor, para a hora de captura da fila (guia §7).
+  Future<Loaded<T>> _comHora<T>(
+    Future<Loaded<T>> leitura,
+    DateTime Function(T) geradoEm,
+  ) async {
+    final r = await leitura;
+    if (!r.antigo) {
+      try {
+        await _horaDoServidor?.call(geradoEm(r.data));
+      } on Object {
+        // Sem a hora guardada, a captura usa a fonte do aparelho.
+      }
+    }
+    return r;
+  }
 
   Future<Loaded<T>> _lido<T>(
     String chave,
@@ -39,16 +61,22 @@ class ProfessorRepository {
     agora: _agora,
   );
 
-  Future<Loaded<DisciplinasProfessor>> disciplinas() => _lido(
-    'professor:disciplinas',
-    _api.disciplinas,
-    DisciplinasProfessor.fromJson,
+  Future<Loaded<DisciplinasProfessor>> disciplinas() => _comHora(
+    _lido(
+      'professor:disciplinas',
+      _api.disciplinas,
+      DisciplinasProfessor.fromJson,
+    ),
+    (d) => d.geradoEm,
   );
 
-  Future<Loaded<PacoteDisciplina>> pacote(int disciplinaId) => _lido(
-    'professor:pacote:$disciplinaId',
-    () => _api.pacote(disciplinaId),
-    PacoteDisciplina.fromJson,
+  Future<Loaded<PacoteDisciplina>> pacote(int disciplinaId) => _comHora(
+    _lido(
+      'professor:pacote:$disciplinaId',
+      () => _api.pacote(disciplinaId),
+      PacoteDisciplina.fromJson,
+    ),
+    (p) => p.geradoEm,
   );
 
   Future<Loaded<ResultadosDisciplina>> resultados(int disciplinaId) => _lido(

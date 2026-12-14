@@ -62,8 +62,15 @@ class ApiChamada {
     String caminho, {
     Map<String, Object?>? query,
     Object? corpo,
+    Duration? tempoDeResposta,
   }) async {
-    final r = await _enviar(metodo, caminho, query: query, corpo: corpo);
+    final r = await _enviar(
+      metodo,
+      caminho,
+      query: query,
+      corpo: corpo,
+      tempoDeResposta: tempoDeResposta,
+    );
     return unwrapData(decodeBody(r));
   }
 
@@ -94,6 +101,7 @@ class ApiChamada {
     Map<String, Object?>? query,
     Object? corpo,
     bool bytes = false,
+    Duration? tempoDeResposta,
   }) async {
     final Response<dynamic> resposta;
     try {
@@ -104,6 +112,7 @@ class ApiChamada {
         options: Options(
           method: metodo,
           responseType: bytes ? ResponseType.bytes : null,
+          receiveTimeout: tempoDeResposta,
         ),
       );
     } on DioException catch (e) {

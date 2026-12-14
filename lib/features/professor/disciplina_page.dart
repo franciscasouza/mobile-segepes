@@ -6,7 +6,9 @@ import '../../core/format/formatters.dart';
 import '../../core/ui/componentes.dart';
 import '../../data/models/professor.dart';
 import '../aluno/loaded_async_view.dart';
+import '../../data/fila/operacao.dart';
 import 'componentes_professor.dart';
+import 'fila_providers.dart';
 import 'professor_providers.dart';
 import 'textos_professor.dart';
 
@@ -44,6 +46,9 @@ class _DisciplinaPageState extends ConsumerState<DisciplinaPage> {
         aoTentarDeNovo: () => ref.invalidate(pacoteProvider(id)),
         construir: (p, _) => RefreshIndicator(
           onRefresh: () async {
+            // Antes de baixar, envia o que está na fila (guia §8): o pacote
+            // novo não pode esconder um lançamento local ainda não enviado.
+            await ref.read(filaProvider.notifier).sincronizar(forcar: true);
             ref.invalidate(pacoteProvider(id));
             if (_painel == _Painel.resultados) {
               ref.invalidate(resultadosProvider(id));
@@ -97,11 +102,16 @@ class _DisciplinaPageState extends ConsumerState<DisciplinaPage> {
     }
     // Mais recentes primeiro; o pacote vem por data e id.
     final aulas = p.aulas.reversed.toList();
+    final naFila = {
+      for (final o in ref.watch(filaProvider).operacoes)
+        if (o.tipo != TipoOperacao.nota) o.alvoId,
+    };
     return [
       for (final a in aulas)
         _CartaoAula(
           key: ValueKey('aula-${a.id}'),
           aula: a,
+          naFila: naFila.contains(a.id),
           aoTocar: () => context.push(caminhoAula(p.disciplina.id, a.id)),
         ),
     ];
@@ -307,9 +317,15 @@ class _Segmentos extends StatelessWidget {
 }
 
 class _CartaoAula extends StatelessWidget {
-  const _CartaoAula({super.key, required this.aula, required this.aoTocar});
+  const _CartaoAula({
+    super.key,
+    required this.aula,
+    required this.aoTocar,
+    this.naFila = false,
+  });
 
   final Aula aula;
+  final bool naFila;
   final VoidCallback aoTocar;
 
   @override
@@ -361,6 +377,11 @@ class _CartaoAula extends StatelessWidget {
                 rotuloStatusAula(aula.status),
                 tom: aula.cancelada ? Tom.erro : Tom.neutro,
               ),
+              if (naFila)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Etiqueta('Não enviada', tom: Tom.aviso),
+                ),
               if (!aula.chamada.podeLancar && !aula.cancelada)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
