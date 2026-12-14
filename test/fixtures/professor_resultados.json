@@ -1,0 +1,9 @@
+{
+  "geradoEm": "2026-12-14T13:00:00+00:00",
+  "parametros": { "notaMaxima": 100, "notaMinimaAprovacao": 60, "frequenciaMinimaAprovacao": 75 },
+  "alunos": [
+    { "alunoDisciplinaId": 9001, "nome": "Aluno Exemplo Um", "notaTotal": 24.0, "notaFinal": 24.0, "percentualFrequencia": 75.0, "situacao": "Recuperação",
+      "notas": [ { "avaliacaoId": 4001, "nota": 24, "notaValida": 24, "notaRecuperacao": null } ] },
+    { "alunoDisciplinaId": 9002, "nome": "Aluna Exemplo Dois", "notaTotal": null, "notaFinal": null, "percentualFrequencia": null, "situacao": null, "notas": [] }
+  ]
+}

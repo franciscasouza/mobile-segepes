@@ -12,6 +12,7 @@ import 'package:segepes_app/push/push_service.dart';
 
 import 'support/fake_aluno_repository.dart';
 import 'support/fake_auth_controller.dart';
+import 'support/fake_professor_repository.dart';
 import 'support/fake_push_service.dart';
 import 'support/notificacoes_harness.dart';
 
@@ -62,16 +63,20 @@ void main() {
     expect(find.text('Nota total'), findsOneWidget);
   });
 
-  testWidgets('professor cai na tela provisória', (tester) async {
+  testWidgets('professor cai na casca dele (Hoje e Turmas)', (tester) async {
     await _subir(
       tester,
       Autenticado(sessaoDeTeste(perfil: PerfilApp.professor)),
+      extras: [
+        professorRepositoryProvider.overrideWithValue(
+          FakeProfessorRepository(),
+        ),
+      ],
     );
-    expect(find.byType(NavigationBar), findsNothing);
-    expect(
-      find.text('A área do professor chega em uma próxima versão.'),
-      findsOneWidget,
-    );
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('Hoje'), findsWidgets);
+    expect(find.text('Turmas'), findsOneWidget);
+    expect(find.text('Boletim'), findsNothing);
   });
 
   testWidgets('segue as mudanças do AuthState', (tester) async {

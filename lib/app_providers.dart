@@ -9,11 +9,13 @@ import 'data/api/auth_api.dart';
 import 'data/api/dio_factory.dart';
 import 'data/api/me_api.dart';
 import 'data/api/notificacoes_api.dart';
+import 'data/api/professor_api.dart';
 import 'data/cache/app_database.dart';
 import 'data/cache/cache_store.dart';
 import 'data/cache/lazy_cache_store.dart';
 import 'data/repositories/aluno_repository.dart';
 import 'data/repositories/notificacoes_repository.dart';
+import 'data/repositories/professor_repository.dart';
 import 'data/repositories/solicitacao_arquivo_store.dart';
 import 'data/storage/device_info.dart';
 import 'data/storage/marca_de_instalacao.dart';
@@ -113,6 +115,17 @@ final alunoRepositoryProvider = Provider<AlunoRepository>(
     api: ref.read(alunoApiProvider),
     cache: ref.read(cacheStoreProvider),
     arquivos: ref.read(solicitacaoArquivoStoreProvider),
+  ),
+);
+
+final professorApiProvider = Provider<ProfessorApi>(
+  (ref) => ProfessorApi(ref.read(authedDioProvider)),
+);
+
+final professorRepositoryProvider = Provider<ProfessorRepository>(
+  (ref) => ProfessorRepository(
+    api: ref.read(professorApiProvider),
+    cache: ref.read(cacheStoreProvider),
   ),
 );
 

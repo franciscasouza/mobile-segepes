@@ -1,0 +1,25 @@
+{
+  "geradoEm": "2026-12-14T13:00:00+00:00",
+  "disciplinas": [
+    {
+      "id": 301,
+      "nome": "Banco de Dados Exemplo",
+      "turma": { "id": 12, "nome": "Turma Exemplo A" },
+      "curso": "Curso Técnico Exemplo",
+      "modulo": { "id": 8, "nome": "Módulo 3", "status": "Ativo" },
+      "periodo": { "id": 2, "nome": "2026/2", "status": "Aberto", "inicio": "2026-08-01", "fim": "2026-12-20" },
+      "totalAlunos": 3,
+      "bloqueio": null
+    },
+    {
+      "id": 302,
+      "nome": "Redes Exemplo",
+      "turma": { "id": 13, "nome": "Turma Exemplo B" },
+      "curso": null,
+      "modulo": { "id": 9, "nome": "Módulo 2", "status": "Fechado" },
+      "periodo": { "id": 2, "nome": "2026/2", "status": "Aberto", "inicio": "2026-08-01", "fim": "2026-12-20" },
+      "totalAlunos": 1,
+      "bloqueio": { "codigo": "PAUTA_OFICIAL_CONGELADA", "mensagem": "Pauta oficial congelada.", "orientacaoReabertura": "Peça a reabertura à secretaria." }
+    }
+  ]
+}

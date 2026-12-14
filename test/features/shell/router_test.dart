@@ -69,6 +69,21 @@ void main() {
       expect(redirecionar(professor, '/professor'), isNull);
     });
 
+    test('professor navega nas rotas dele e nas comuns', () {
+      for (final r in [
+        '/professor/turmas',
+        '/professor/disciplinas/301',
+        '/professor/disciplinas/301/aulas/7001',
+        '/professor/disciplinas/301/avaliacoes/4001',
+        '/notificacoes',
+        '/conta',
+      ]) {
+        expect(redirecionar(professor, r), isNull, reason: r);
+      }
+      // Prefixo parecido não conta como rota do professor.
+      expect(redirecionar(professor, '/professores'), '/professor');
+    });
+
     test('rotas profundas também redirecionam', () {
       const profundas = ['/aluno/carteirinha', '/aluno/solicitacoes/12'];
       for (final r in profundas) {
