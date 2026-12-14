@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/ui/loading_view.dart';
+import '../../core/ui/splash_view.dart';
 import '../../data/models/sessao.dart';
 import '../auth/auth_controller.dart';
 import '../auth/login_page.dart';
@@ -20,13 +20,21 @@ import '../aluno/solicitacoes/solicitacoes_providers.dart'
 import '../conta/conta_page.dart';
 import '../notificacoes/notificacoes_page.dart';
 import 'aluno_shell.dart';
-import 'professor_provisorio_page.dart';
+import '../professor/aula_avaliacao_pages.dart';
+import '../professor/disciplina_page.dart';
+import '../professor/envios_page.dart';
+import '../professor/hoje_page.dart';
+import '../professor/professor_shell.dart';
+import '../professor/turmas_page.dart';
 
 const rotaCarregando = '/carregando';
 const rotaLogin = '/login';
 const rotaTrocarSenha = '/trocar-senha';
 const rotaBoletim = '/aluno/boletim';
 const rotaProfessor = '/professor';
+const rotaTurmasProfessor = '/professor/turmas';
+const rotaEnviosProfessor = '/professor/envios';
+const _rotasComuns = {'/notificacoes', '/conta'};
 
 /// Redirecionamento por estado de autenticação e perfil. Função pura: devolve
 /// a rota de destino, ou `null` para ficar onde está.
@@ -42,7 +50,14 @@ String? redirecionar(AuthState estado, String local) {
       // Defensivo: o AuthController já não deixa chegar aqui (a mensagem do
       // login vem de `NaoAutenticado.mensagem`).
       PerfilApp.desconhecido => ir(rotaLogin),
-      PerfilApp.professor => ir(rotaProfessor),
+      // O professor fica nas rotas dele e nas comuns (conta, notificações);
+      // qualquer outra (login, aluno...) volta ao início dele.
+      PerfilApp.professor =>
+        local == rotaProfessor ||
+                local.startsWith('$rotaProfessor/') ||
+                _rotasComuns.contains(local)
+            ? null
+            : rotaProfessor,
       PerfilApp.aluno =>
         const {rotaLogin, rotaTrocarSenha, rotaCarregando}.contains(local) ||
                 local == rotaProfessor
@@ -69,7 +84,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: rotaCarregando,
-        builder: (_, _) => const Scaffold(body: LoadingView()),
+        builder: (_, _) => const Scaffold(body: SplashView()),
       ),
       GoRoute(path: rotaLogin, builder: (_, _) => const LoginPage()),
       GoRoute(
@@ -144,9 +159,50 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, _) => const NotificacoesPage(),
       ),
       GoRoute(path: '/conta', builder: (_, _) => const ContaPage()),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => ProfessorShell(
+          indiceAtual: shell.currentIndex,
+          aoSelecionar: (i) =>
+              shell.goBranch(i, initialLocation: i == shell.currentIndex),
+          child: shell,
+        ),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(path: rotaProfessor, builder: (_, _) => const HojePage()),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: rotaTurmasProfessor,
+                builder: (_, _) => const TurmasPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: rotaEnviosProfessor,
+                builder: (_, _) => const EnviosPage(),
+              ),
+            ],
+          ),
+        ],
+      ),
       GoRoute(
-        path: rotaProfessor,
-        builder: (_, _) => const ProfessorProvisorioPage(),
+        path: '/professor/disciplinas/:id',
+        builder: (_, state) => DisciplinaPage.daRota(state),
+        routes: [
+          GoRoute(
+            path: 'aulas/:aulaId',
+            builder: (_, state) => AulaPage.daRota(state),
+          ),
+          GoRoute(
+            path: 'avaliacoes/:avaliacaoId',
+            builder: (_, state) => AvaliacaoPage.daRota(state),
+          ),
+        ],
       ),
     ],
   );

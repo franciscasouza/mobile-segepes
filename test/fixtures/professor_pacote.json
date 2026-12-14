@@ -1,0 +1,31 @@
+{
+  "geradoEm": "2026-12-14T13:00:00+00:00",
+  "disciplina": { "id": 301, "nome": "Banco de Dados Exemplo", "turma": { "id": 12, "nome": "Turma Exemplo A" },
+    "modulo": { "id": 8, "nome": "Módulo 3", "status": "Ativo" },
+    "periodo": { "id": 2, "nome": "2026/2", "status": "Aberto", "inicio": "2026-08-01", "fim": "2026-12-20" } },
+  "bloqueio": null,
+  "parametros": { "notaMaxima": 100, "notaMinimaAprovacao": 60, "frequenciaMinimaAprovacao": 75 },
+  "sincronizacao": { "toleranciaDias": 7, "maxOperacoesPorLote": 100, "maxBytesPorLote": 524288 },
+  "etapas": [ { "id": 5, "numero": 1, "nome": "1ª etapa", "dataInicio": "2026-08-01", "dataFim": "2026-12-20" } ],
+  "alunos": [
+    { "alunoDisciplinaId": 9001, "nome": "Aluno Exemplo Um", "situacao": "Cursando", "entradaEm": null, "saidaEm": null, "dispensado": false, "fichaFechada": false },
+    { "alunoDisciplinaId": 9002, "nome": "Aluna Exemplo Dois", "situacao": "Cursando", "entradaEm": "2026-09-10", "saidaEm": null, "dispensado": false, "fichaFechada": false },
+    { "alunoDisciplinaId": 9003, "nome": "Aluno Exemplo Tres", "situacao": "Transferido", "entradaEm": null, "saidaEm": "2026-11-05", "dispensado": false, "fichaFechada": false }
+  ],
+  "aulas": [
+    { "id": 7001, "data": "2026-12-10", "status": "Ministrada", "origem": "Regular", "quantidadeAulas": 2, "conteudo": "Normalização, 3FN",
+      "chamada": { "podeLancar": true, "motivoBloqueio": null, "elegiveis": [9001, 9002],
+        "registros": [ { "alunoDisciplinaId": 9001, "slots": ["p", "f"] }, { "alunoDisciplinaId": 9002, "slots": ["fj", "p"] } ] } },
+    { "id": 7002, "data": "2026-12-14", "status": "Pendente", "origem": "Reposicao", "quantidadeAulas": 1, "conteudo": null,
+      "chamada": { "podeLancar": false, "motivoBloqueio": "MES_ANTERIOR_PENDENTE", "elegiveis": [9001, 9002], "registros": [] } }
+  ],
+  "pendenciasFrequencia": [ { "ano": 2026, "mes": 11, "lancamentosFaltando": 3 } ],
+  "avaliacoes": [
+    { "id": 4001, "versao": "0000000000000000000000000000000000000000000000000000000000000001", "titulo": "AVA 1", "descricao": null, "tipo": "AVA1", "valor": 30,
+      "data": "2026-09-20", "etapaId": 5, "permiteRecuperacao": true, "notaMinimaRecuperacao": null,
+      "avaliacaoOrigemId": null, "recuperacaoFinalSistemica": false,
+      "podeLancar": true, "motivoBloqueio": null, "elegiveis": [9001, 9002],
+      "notas": [ { "alunoDisciplinaId": 9001, "nota": 24, "observacao": "Entregou atrasado" } ] }
+  ],
+  "pontosDistribuidos": 30
+}

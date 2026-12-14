@@ -90,6 +90,19 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # Public Sans: a fonte do site SEGEPES (licença SIL OFL 1.1, em
+  # assets/fonts/OFL-PublicSans.md). Embutida no app, sem baixar em execução.
+  fonts:
+    - family: Public Sans
+      fonts:
+        - asset: assets/fonts/PublicSans-Regular.ttf
+        - asset: assets/fonts/PublicSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/PublicSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/PublicSans-Bold.ttf
+          weight: 700
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

@@ -1,9 +1,12 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/format/cpf_input_formatter.dart';
 import '../../core/ui/error_view.dart';
+import '../../core/ui/logo_segepes.dart';
+import '../../core/ui/tema_provider.dart';
 import 'auth_controller.dart';
 
 const _mensagemOffline = 'Sem conexão. Verifique sua internet.';
@@ -86,94 +89,182 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final aviso = _erro ?? avisoDoEstado;
     final tema = Theme.of(context);
 
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Form(
-                key: _formKey,
+    final formulario = Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Bem-vindo de volta', style: tema.textTheme.headlineSmall),
+          const SizedBox(height: 4),
+          Text(
+            'Entre com seu CPF e senha para continuar',
+            style: tema.textTheme.bodyMedium?.copyWith(
+              color: tema.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 24),
+          if (aviso != null && aviso.trim().isNotEmpty) ...[
+            _Aviso(aviso),
+            const SizedBox(height: 16),
+          ],
+          TextFormField(
+            key: const ValueKey('campo-cpf'),
+            controller: _cpf,
+            enabled: !_enviando,
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.next,
+            autocorrect: false,
+            inputFormatters: const [CpfInputFormatter()],
+            decoration: const InputDecoration(
+              labelText: 'CPF',
+              hintText: '000.000.000-00',
+            ),
+            validator: (v) => CpfInputFormatter.soDigitos(v ?? '').length == 11
+                ? null
+                : 'Informe o CPF completo.',
+          ),
+          const SizedBox(height: 16),
+          TextFormField(
+            key: const ValueKey('campo-senha'),
+            controller: _senha,
+            enabled: !_enviando,
+            obscureText: !_senhaVisivel,
+            autocorrect: false,
+            enableSuggestions: false,
+            keyboardType: TextInputType.visiblePassword,
+            textInputAction: TextInputAction.done,
+            onFieldSubmitted: (_) => _enviar(),
+            decoration: InputDecoration(
+              labelText: 'Senha',
+              suffixIcon: IconButton(
+                tooltip: _senhaVisivel ? 'Ocultar senha' : 'Mostrar senha',
+                color: tema.colorScheme.primary,
+                icon: Icon(
+                  _senhaVisivel ? Icons.visibility_off : Icons.visibility,
+                ),
+                onPressed: () => setState(() => _senhaVisivel = !_senhaVisivel),
+              ),
+            ),
+            validator: (v) =>
+                (v == null || v.isEmpty) ? 'Informe a senha.' : null,
+          ),
+          const SizedBox(height: 24),
+          FilledButton(
+            key: const ValueKey('botao-entrar'),
+            onPressed: _enviando ? null : _enviar,
+            child: _enviando
+                ? const SizedBox(
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Entrar'),
+          ),
+        ],
+      ),
+    );
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: tema.colorScheme.surface,
+        body: LayoutBuilder(
+          builder: (context, c) {
+            // Tela baixa (paisagem, teclado aberto): cabeçalho só com a marca.
+            final compacto = c.maxHeight < 640;
+            return SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: c.maxHeight),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'Entrar',
-                      style: tema.textTheme.headlineMedium,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 24),
-                    if (aviso != null && aviso.trim().isNotEmpty) ...[
-                      _Aviso(aviso),
-                      const SizedBox(height: 16),
-                    ],
-                    TextFormField(
-                      key: const ValueKey('campo-cpf'),
-                      controller: _cpf,
-                      enabled: !_enviando,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.next,
-                      autocorrect: false,
-                      inputFormatters: const [CpfInputFormatter()],
-                      decoration: const InputDecoration(
-                        labelText: 'CPF',
-                        hintText: '000.000.000-00',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (v) =>
-                          CpfInputFormatter.soDigitos(v ?? '').length == 11
-                          ? null
-                          : 'Informe o CPF completo.',
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      key: const ValueKey('campo-senha'),
-                      controller: _senha,
-                      enabled: !_enviando,
-                      obscureText: !_senhaVisivel,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      keyboardType: TextInputType.visiblePassword,
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) => _enviar(),
-                      decoration: InputDecoration(
-                        labelText: 'Senha',
-                        border: const OutlineInputBorder(),
-                        suffixIcon: IconButton(
-                          tooltip: _senhaVisivel
-                              ? 'Ocultar senha'
-                              : 'Mostrar senha',
-                          icon: Icon(
-                            _senhaVisivel
-                                ? Icons.visibility_off
-                                : Icons.visibility,
+                    _Cabecalho(compacto: compacto),
+                    Transform.translate(
+                      offset: const Offset(0, -24),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: tema.colorScheme.surface,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(24),
                           ),
-                          onPressed: () =>
-                              setState(() => _senhaVisivel = !_senhaVisivel),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 420),
+                              child: formulario,
+                            ),
+                          ),
                         ),
                       ),
-                      validator: (v) =>
-                          (v == null || v.isEmpty) ? 'Informe a senha.' : null,
-                    ),
-                    const SizedBox(height: 24),
-                    FilledButton(
-                      key: const ValueKey('botao-entrar'),
-                      onPressed: _enviando ? null : _enviar,
-                      child: _enviando
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Entrar'),
                     ),
                   ],
                 ),
               ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Faixa da marca no topo: o degradê e os círculos do site, o selo, o nome
+/// e, com espaço, o lema.
+class _Cabecalho extends StatelessWidget {
+  const _Cabecalho({required this.compacto});
+
+  final bool compacto;
+
+  @override
+  Widget build(BuildContext context) {
+    final topo = MediaQuery.paddingOf(context).top;
+    const branco = Color(0xFFFFFFFF);
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: CoresMarca.degrade),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(24, topo + 20, 24, 24 + 32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                SeloSegepes(tamanho: 40),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'SEGEPES',
+                    style: TextStyle(
+                      color: branco,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+                BotaoTema(cor: branco),
+              ],
             ),
-          ),
+            if (!compacto) ...[
+              const SizedBox(height: 40),
+              const Text(
+                'Toda a rotina acadêmica em um só lugar',
+                style: TextStyle(
+                  color: branco,
+                  fontSize: 26,
+                  height: 1.25,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Boletim, frequência, horário e documentos na palma da mão.',
+                style: TextStyle(color: Color(0xEBFFFFFF), fontSize: 14),
+              ),
+            ],
+          ],
         ),
       ),
     );

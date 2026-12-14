@@ -9,11 +9,15 @@ import 'data/api/auth_api.dart';
 import 'data/api/dio_factory.dart';
 import 'data/api/me_api.dart';
 import 'data/api/notificacoes_api.dart';
+import 'data/api/professor_api.dart';
 import 'data/cache/app_database.dart';
 import 'data/cache/cache_store.dart';
 import 'data/cache/lazy_cache_store.dart';
+import 'data/fila/fila_store.dart';
+import 'data/fila/relogio_captura.dart';
 import 'data/repositories/aluno_repository.dart';
 import 'data/repositories/notificacoes_repository.dart';
+import 'data/repositories/professor_repository.dart';
 import 'data/repositories/solicitacao_arquivo_store.dart';
 import 'data/storage/device_info.dart';
 import 'data/storage/marca_de_instalacao.dart';
@@ -113,6 +117,38 @@ final alunoRepositoryProvider = Provider<AlunoRepository>(
     api: ref.read(alunoApiProvider),
     cache: ref.read(cacheStoreProvider),
     arquivos: ref.read(solicitacaoArquivoStoreProvider),
+  ),
+);
+
+final professorApiProvider = Provider<ProfessorApi>(
+  (ref) => ProfessorApi(ref.read(authedDioProvider)),
+);
+
+/// Banco da fila offline do professor: arquivo próprio, que o login, o
+/// logout e a troca de contexto NÃO apagam (só `limparCachesProvider` apaga o
+/// cache de leitura).
+final bancoDaFilaProvider = Provider<CacheStore>((ref) {
+  final sessions = ref.read(sessionStoreProvider);
+  return LazyCacheStore(() async {
+    final chave = await sessions.chaveBancoLocal();
+    return DriftCacheStore(AppDatabase(await abrirBancoDaFila(chave: chave)));
+  }, apagarArquivos: apagarBancoDaFila);
+});
+
+final relogioCapturaProvider = Provider<RelogioCaptura>(
+  (ref) => RelogioCaptura(armazenamento: ref.read(bancoDaFilaProvider)),
+);
+
+final filaStoreProvider = Provider<FilaStore>(
+  (ref) => FilaStore(ref.read(bancoDaFilaProvider)),
+);
+
+final professorRepositoryProvider = Provider<ProfessorRepository>(
+  (ref) => ProfessorRepository(
+    api: ref.read(professorApiProvider),
+    cache: ref.read(cacheStoreProvider),
+    aoReceberHoraDoServidor: (instante) =>
+        ref.read(relogioCapturaProvider).registrarHoraDoServidor(instante),
   ),
 );
 

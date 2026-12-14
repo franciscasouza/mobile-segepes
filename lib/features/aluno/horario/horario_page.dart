@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format/formatters.dart';
+import '../../../core/ui/componentes.dart';
 import '../../../data/models/aluno_horario.dart';
 import '../boletim/boletim_providers.dart';
 import '../com_matricula.dart';
@@ -108,7 +109,7 @@ class _HorarioLista extends StatelessWidget {
     final tema = Theme.of(context);
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(top: 4, bottom: 16),
       children: [
         for (final grupo in _agrupar(itens))
           // Um bloco por dia (chave = o dia, único). Os itens não têm chave:
@@ -118,25 +119,75 @@ class _HorarioLista extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                 child: Text(
                   grupo.dia < 0 ? _semValor : diaDaSemana(grupo.dia),
                   style: tema.textTheme.titleMedium,
                 ),
               ),
-              for (final item in grupo.itens)
-                ListTile(
-                  dense: true,
-                  leading: Text(
-                    item.hora.trim().isEmpty ? _semValor : item.hora,
-                    style: tema.textTheme.titleSmall,
-                  ),
-                  title: Text(item.nomeDisciplina),
-                ),
-              const Divider(height: 1),
+              for (final item in grupo.itens) _Aula(item),
             ],
           ),
       ],
+    );
+  }
+}
+
+/// Uma aula: a hora à esquerda e a disciplina num cartão com a faixa azul.
+class _Aula extends StatelessWidget {
+  const _Aula(this.item);
+
+  final HorarioItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: 52,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 14, right: 8),
+                child: Text(
+                  item.hora.trim().isEmpty ? _semValor : item.hora,
+                  textAlign: TextAlign.right,
+                  style: tema.textTheme.titleSmall,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Cartao(
+                margem: EdgeInsets.zero,
+                padding: EdgeInsets.zero,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(
+                      left: BorderSide(
+                        color: tema.colorScheme.primary,
+                        width: 4,
+                      ),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 14,
+                    ),
+                    child: Text(
+                      item.nomeDisciplina,
+                      style: tema.textTheme.titleSmall?.copyWith(fontSize: 15),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
